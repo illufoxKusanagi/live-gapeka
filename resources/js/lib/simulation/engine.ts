@@ -1,8 +1,7 @@
-import { getWibDateParts } from '@/lib/utils';
+import { getWibDateParts } from '@/lib/gapeka-utils';
 import type {
     ActiveTrainState,
     JunctionMeet,
-    LiveGPSSession,
     RailSpinesMap,
     Station,
     StationBoardEntry,
@@ -207,7 +206,7 @@ function evaluateTrainAtTime(
     t: number,
     spines: RailSpinesMap,
     stationsMap: Map<string, Station>,
-): Omit<ActiveTrainState, 'isLiveGps' | 'reporterName' | 'liveGpsSession'> | null {
+): ActiveTrainState | null {
     const stops = train.stops;
     if (!stops || stops.length < 2) return null;
 
@@ -325,14 +324,11 @@ export function computeActiveTrains(
     trains: TrainSchedule[],
     spines: RailSpinesMap,
     stationsMap: Map<string, Station>,
-    liveGpsByTrainId: Map<string, LiveGPSSession>,
     simMinutes: number,
     filters?: SimulationFilters,
 ): ActiveTrainState[] {
     const active: ActiveTrainState[] = [];
-    const nowMs = Date.now();
     const q = filters?.search?.trim().toLowerCase() ?? '';
-    const seenTrainIds = new Set<string>();
 
     for (const train of trains) {
         if (filters?.categories && filters.categories.size > 0 && !filters.categories.has(train.category)) {
@@ -351,53 +347,8 @@ export function computeActiveTrains(
             evaluateTrainAtTime(train, simMinutes, spines, stationsMap) ??
             evaluateTrainAtTime(train, simMinutes + 1440, spines, stationsMap);
 
-        const rawLive = liveGpsByTrainId.get(train.id);
-        const liveSession = rawLive && new Date(rawLive.expires_at).getTime() > nowMs ? rawLive : undefined;
-
         if (evalState) {
-            seenTrainIds.add(train.id);
-            if (liveSession) {
-                active.push({
-                    ...evalState,
-                    lng: liveSession.lng,
-                    lat: liveSession.lat,
-                    speedKmh: Math.round(liveSession.speed_kmh),
-                    bearingDeg: liveSession.heading || evalState.bearingDeg,
-                    status: liveSession.speed_kmh < 2 ? 'dwelling' : 'running',
-                    isLiveGps: true,
-                    reporterName: liveSession.reporter_name,
-                    liveGpsSession: liveSession,
-                });
-            } else {
-                active.push({
-                    ...evalState,
-                    isLiveGps: false,
-                });
-            }
-        } else if (liveSession && train.stops.length >= 2) {
-            seenTrainIds.add(train.id);
-            const first = train.stops[0];
-            const last = train.stops[train.stops.length - 1];
-            active.push({
-                train,
-                lng: liveSession.lng,
-                lat: liveSession.lat,
-                bearingDeg: liveSession.heading || 0,
-                speedKmh: Math.round(liveSession.speed_kmh),
-                status: liveSession.speed_kmh < 2 ? 'dwelling' : 'running',
-                currentStopCode: null,
-                dwellMinutesLeft: 0,
-                segmentProgress: 0.5,
-                tripProgressPct: 50,
-                prevStop: first,
-                nextStop: last,
-                nextCommercialStop: last,
-                etaNextStopMin: 0,
-                effectiveSimMinutes: simMinutes,
-                isLiveGps: true,
-                reporterName: liveSession.reporter_name,
-                liveGpsSession: liveSession,
-            });
+            active.push(evalState);
         }
     }
 
