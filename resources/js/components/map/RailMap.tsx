@@ -136,8 +136,6 @@ function buildTrainsGeoJson(trains: ActiveTrainState[]): FeatureCollection<Point
             status: t.status,
             currentStopCode: t.currentStopCode ?? '',
             nextStopCode: t.nextCommercialStop?.code ?? '',
-            isLiveGps: t.isLiveGps ? 1 : 0,
-            reporterName: t.reporterName ?? '',
         },
     }));
     return {
@@ -535,19 +533,6 @@ export function RailMap({
             });
 
             map.addLayer({
-                id: 'trains-live-gps-halo',
-                type: 'circle',
-                source: 'trains-source',
-                filter: ['==', ['get', 'isLiveGps'], 1],
-                paint: {
-                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 11, 10, 15, 14, 18],
-                    'circle-color': 'rgba(16, 185, 129, 0.22)',
-                    'circle-stroke-color': '#10b981',
-                    'circle-stroke-width': 2,
-                },
-            });
-
-            map.addLayer({
                 id: 'trains-dwell-ring',
                 type: 'circle',
                 source: 'trains-source',
@@ -618,7 +603,7 @@ export function RailMap({
                     'text-color': '#f8fafc',
                     'text-halo-color': '#090d16',
                     'text-halo-width': 1.8,
-                    'text-opacity': ['step', ['zoom'], ['case', ['==', ['get', 'isLiveGps'], 1], 1, 0], 8.5, 1],
+                    'text-opacity': ['step', ['zoom'], 0, 8.5, 1],
                 },
             });
 
@@ -654,19 +639,15 @@ export function RailMap({
                 if (!feat || feat.geometry.type !== 'Point') return;
                 const props = feat.properties ?? {};
                 const coords = feat.geometry.coordinates as [number, number];
-                const statusBadge =
-                    Number(props.isLiveGps) === 1
-                        ? `<span style="color:#10b981;font-weight:600">● LIVE GPS</span>`
-                        : props.status === 'dwelling'
-                          ? `<span style="color:#f59e0b;font-weight:600">● BERHENTI (${props.currentStopCode})</span>`
-                          : `<span style="color:#38bdf8;font-weight:600">▶ ${props.speedKmh} km/j</span>`;
+                const statusText =
+                    props.status === 'dwelling' ? `Berhenti di ${props.currentStopCode}` : `${props.speedKmh} km/j`;
 
                 hoverPopup
                     .setLngLat(coords)
                     .setHTML(
-                        `<div style="font-family:Inter,sans-serif;line-height:1.35">
-                            <div style="font-weight:700;font-size:12px">KA ${props.kaNumber} • ${props.name}</div>
-                            <div style="font-size:11px;margin-top:2px">${statusBadge}</div>
+                        `<div style="line-height:1.35">
+                            <div style="font-weight:600;font-size:12px">KA ${props.kaNumber} • ${props.name}</div>
+                            <div style="font-size:11px;opacity:0.78;margin-top:2px">${statusText}</div>
                         </div>`,
                     )
                     .addTo(map);
@@ -686,8 +667,8 @@ export function RailMap({
                 hoverPopup
                     .setLngLat(coords)
                     .setHTML(
-                        `<div style="font-family:Inter,sans-serif;line-height:1.35">
-                            <div style="font-weight:700;font-size:12px">${props.name} (${props.code})</div>
+                        `<div style="line-height:1.35">
+                            <div style="font-weight:600;font-size:12px">${props.name} (${props.code})</div>
                             <div style="font-size:11px;opacity:0.78">${props.daop || props.network || 'KAI'}</div>
                         </div>`,
                     )

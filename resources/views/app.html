@@ -3,14 +3,15 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-        <meta name="description" content="Live GAPEKA 2026 — Radar Kereta Api Indonesia real-time berbasis GAPEKA KP-DJKA 116/2026, GTFS Jabodetabek/Whoosh/LRT/MRT, dan crowdsourcing GPS serta railfan spotting.">
+        <meta name="color-scheme" content="dark light">
+        <meta name="description" content="Live GAPEKA 2026 — Radar Kereta Api Indonesia real-time, penjelajah jadwal KP-DJKA 116/2026, dan papan keberangkatan stasiun.">
         <title>Live GAPEKA 2026 — Radar Kereta Api Indonesia</title>
         <link rel="icon" href="/favicon.ico">
         {{viteReactRefresh}}
         {{vite "resources/js/app.tsx" (print "resources/js/pages/" .Component ".tsx")}}
         {{.Head}}
     </head>
-    <body class="bg-background text-foreground antialiased selection:bg-primary/25 selection:text-foreground">
+    <body class="bg-background text-foreground antialiased">
         {{.Body}}
     </body>
 </html>

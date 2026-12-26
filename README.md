@@ -1,6 +1,6 @@
 # Live GAPEKA 2026
 
-Real-time Indonesian railway radar, timetable explorer, station spotting board, and crowdsourced Live GPS / railfan reporting web application powered by **GAPEKA 2026 (KP-DJKA No. 116 Tahun 2026)**, **2026–2027 GTFS feeds**, and **OpenStreetMap physical railway track geometry**.
+Real-time Indonesian railway radar, timetable explorer, and station departure/spotting board powered by **GAPEKA 2026 (KP-DJKA No. 116 Tahun 2026)**, **2026–2027 GTFS feeds**, and **OpenStreetMap physical railway track geometry**.
 
 ## Live Deployment
 
@@ -9,9 +9,8 @@ Real-time Indonesian railway radar, timetable explorer, station spotting board, 
 
 ## Tech Stack
 
-- **Backend:** [Laravel for Go](https://laravel.com/go/docs) (`go.laravel.com v0.5.0`, Go 1.27+) compiled to a static Linux binary (`./server`) deployed on **Google Cloud Run** (`osonly24`)
-- **Database & Auth:** **Firestore Enterprise** (`live-gapeka-db`) with real-time `onSnapshot` sync, audited [`firestore.rules`](firestore.rules), and **Firebase Auth (Google Sign-In)**
-- **Frontend:** **Inertia v3** + **React 19** + **TypeScript** + **Tailwind CSS v4** + **shadcn/ui** (Radix UI) + **MapLibre GL JS v6** (WebGL)
+- **Backend:** [Laravel for Go](https://laravel.com/go/docs) (`go.laravel.com v0.5.0`, Go 1.27+) compiled to a stateless static Linux binary (`./server`) deployed on **Google Cloud Run** (`osonly24`)
+- **Frontend:** **Inertia v3** + **React 19** + **TypeScript** + **Tailwind CSS v4** + **shadcn/ui** (`radix-nova`, neutral OKLCH, Geist) + **MapLibre GL JS v6** (WebGL)
 
 ## Dataset Coverage (`public/data/`)
 

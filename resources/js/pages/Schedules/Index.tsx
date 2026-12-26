@@ -1,28 +1,45 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MapPinned, Radio, Search, TrainFront } from 'lucide-react';
-import { FirebaseAuthProvider } from '@/components/radar/FirebaseAuthContext';
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search, SlidersHorizontal } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import {
+    DropdownMenu,
+    DropdownMenuCheckboxItem,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { loadAllTrains, loadStations } from '@/lib/data-loader';
 import {
     CATEGORY_META,
     CATEGORY_ORDER,
-    cn,
     formatMinutesHHMM,
     formatShortStationCode,
     formatTrainRelation,
-} from '@/lib/utils';
+} from '@/lib/gapeka-utils';
+import { cn } from '@/lib/utils';
 import type { SchedulesPageProps, Station, TrainCategory, TrainSchedule } from '@/types/gapeka';
 
 const PAGE_SIZE = 50;
 
-function SchedulesIndexContent() {
+type OperationFilter = 'all' | 'regular' | 'facultative';
+
+function parseInitialCategories(initialCategory?: string): Set<TrainCategory> {
+    if (!initialCategory || initialCategory === 'all') return new Set();
+    if (CATEGORY_ORDER.includes(initialCategory as TrainCategory)) {
+        return new Set([initialCategory as TrainCategory]);
+    }
+    return new Set();
+}
+
+export default function SchedulesIndex() {
     const { meta, initialQuery = '', initialCategory = 'all' } = usePage<SchedulesPageProps>().props;
 
     const [loading, setLoading] = useState(true);
@@ -30,9 +47,11 @@ function SchedulesIndexContent() {
     const [stationsMap, setStationsMap] = useState<Map<string, Station>>(() => new Map());
 
     const [query, setQuery] = useState(initialQuery);
-    const [categoryFilter, setCategoryFilter] = useState<string>(initialCategory || 'all');
+    const [selectedCategories, setSelectedCategories] = useState<Set<TrainCategory>>(() =>
+        parseInitialCategories(initialCategory),
+    );
     const [corridorFilter, setCorridorFilter] = useState<string>('all');
-    const [facultativeOnly, setFacultativeOnly] = useState(false);
+    const [operationFilter, setOperationFilter] = useState<OperationFilter>('all');
     const [page, setPage] = useState(1);
     const [expandedTrainId, setExpandedTrainId] = useState<string | null>(null);
 
@@ -60,9 +79,10 @@ function SchedulesIndexContent() {
     const filteredTrains = useMemo(() => {
         const q = query.trim().toLowerCase();
         return trains.filter((t) => {
-            if (categoryFilter !== 'all' && t.category !== categoryFilter) return false;
+            if (selectedCategories.size > 0 && !selectedCategories.has(t.category)) return false;
             if (corridorFilter !== 'all' && t.corridor !== corridorFilter) return false;
-            if (facultativeOnly && !t.facultative) return false;
+            if (operationFilter === 'regular' && t.facultative) return false;
+            if (operationFilter === 'facultative' && !t.facultative) return false;
             if (!q) return true;
             if (
                 t.kaNumber.toLowerCase().includes(q) ||
@@ -75,11 +95,11 @@ function SchedulesIndexContent() {
             }
             return t.stops.some((s) => s.code.toLowerCase() === q);
         });
-    }, [trains, query, categoryFilter, corridorFilter, facultativeOnly]);
+    }, [trains, query, selectedCategories, corridorFilter, operationFilter]);
 
     useEffect(() => {
         setPage(1);
-    }, [query, categoryFilter, corridorFilter, facultativeOnly]);
+    }, [query, selectedCategories, corridorFilter, operationFilter]);
 
     const totalPages = Math.max(1, Math.ceil(filteredTrains.length / PAGE_SIZE));
     const currentRows = useMemo(() => {
@@ -87,177 +107,211 @@ function SchedulesIndexContent() {
         return filteredTrains.slice(start, start + PAGE_SIZE);
     }, [filteredTrains, page]);
 
+    const hasActiveFilters =
+        query.trim().length > 0 || selectedCategories.size > 0 || corridorFilter !== 'all' || operationFilter !== 'all';
+
+    const handleToggleCategory = (cat: TrainCategory | 'all') => {
+        if (cat === 'all') {
+            setSelectedCategories(new Set());
+            return;
+        }
+        setSelectedCategories((prev) => {
+            if (prev.size === 0) {
+                return new Set(CATEGORY_ORDER.filter((c) => c !== cat));
+            }
+            const next = new Set(prev);
+            if (next.has(cat)) {
+                next.delete(cat);
+            } else {
+                next.add(cat);
+            }
+            if (next.size === 0 || next.size === CATEGORY_ORDER.length) {
+                return new Set();
+            }
+            return next;
+        });
+    };
+
+    const handleResetFilters = () => {
+        setQuery('');
+        setSelectedCategories(new Set());
+        setCorridorFilter('all');
+        setOperationFilter('all');
+    };
+
+    const allCategoriesSelected = selectedCategories.size === 0;
+
     return (
-        <div className="min-h-screen bg-background text-foreground">
+        <TooltipProvider>
             <Head title="Jadwal GAPEKA 2026 — Direktori Kereta Api Indonesia" />
 
-            <header className="sticky top-0 z-30 border-b border-border bg-card/90 backdrop-blur-xl">
-                <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-                    <div className="flex items-center gap-3">
-                        <div className="flex size-9 items-center justify-center rounded-lg bg-primary/15 text-primary border border-primary/30">
-                            <TrainFront className="size-5" aria-hidden="true" />
+            <div className="min-h-screen bg-background text-foreground">
+                <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur-sm">
+                    <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                            <Button asChild variant="ghost" size="icon-sm" aria-label="Kembali ke Radar">
+                                <Link href="/">
+                                    <ArrowLeft aria-hidden="true" />
+                                </Link>
+                            </Button>
+                            <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">
+                                Jadwal GAPEKA 2026
+                            </h1>
+                            <Badge variant="secondary" className="shrink-0 font-mono tabular-nums">
+                                {(meta?.counts?.trains ?? trains.length).toLocaleString('id-ID')} KA
+                            </Badge>
                         </div>
-                        <div>
-                            <h1 className="text-base font-bold tracking-tight sm:text-lg">Jadwal GAPEKA 2026</h1>
-                            <p className="text-xs text-muted-foreground">
-                                {meta?.regulation || 'KP-DJKA 116 Tahun 2026'} •{' '}
-                                {(meta?.counts?.trains ?? trains.length).toLocaleString('id-ID')} perjalanan KA
-                            </p>
-                        </div>
+
+                        <span className="hidden text-xs text-muted-foreground sm:inline">
+                            {meta?.regulation || 'KP-DJKA 116/2026'}
+                        </span>
                     </div>
+                </header>
 
-                    <nav aria-label="Navigasi Utama" className="flex items-center gap-2">
-                        <Button asChild variant="default" size="sm" className="gap-1.5">
-                            <Link href="/">
-                                <Radio className="size-4" aria-hidden="true" />
-                                <span>Buka Radar Live</span>
-                            </Link>
-                        </Button>
-                    </nav>
-                </div>
-            </header>
-
-            <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
-                {/* Filter Bar */}
-                <Card className="p-4">
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
-                        <div className="space-y-1.5 md:col-span-5">
-                            <Label htmlFor="schedule-search">Cari Nomor KA, Nama Kereta, atau Kode Stasiun</Label>
-                            <div className="relative">
-                                <Search
-                                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                                    aria-hidden="true"
-                                />
-                                <Input
-                                    id="schedule-search"
-                                    value={query}
-                                    onChange={(e) => setQuery(e.target.value)}
-                                    placeholder="Mis. Argo Bromo, 6, GMR, YK, KRL..."
-                                    className="pl-9"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="space-y-1.5 md:col-span-3">
-                            <Label htmlFor="schedule-category">Kategori Layanan</Label>
-                            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                                <SelectTrigger id="schedule-category">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">Semua Kategori</SelectItem>
-                                    {CATEGORY_ORDER.map((cat) => (
-                                        <SelectItem key={cat} value={cat}>
-                                            {CATEGORY_META[cat].label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        <div className="space-y-1.5 md:col-span-2">
-                            <Label htmlFor="schedule-corridor">Koridor</Label>
-                            <Select value={corridorFilter} onValueChange={setCorridorFilter}>
-                                <SelectTrigger id="schedule-corridor">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">Semua Koridor</SelectItem>
-                                    {corridors.map((c) => (
-                                        <SelectItem key={c} value={c}>
-                                            {c}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 md:col-span-2">
-                            <Label htmlFor="schedule-facultative" className="cursor-pointer text-xs">
-                                Fakultatif
-                            </Label>
-                            <Switch
-                                id="schedule-facultative"
-                                checked={facultativeOnly}
-                                onCheckedChange={setFacultativeOnly}
+                <main className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
+                    {/* Single Dropdown-Based Filter Bar */}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative min-w-60 flex-1">
+                            <Search
+                                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                                aria-hidden="true"
+                            />
+                            <Input
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                                placeholder="Cari nomor KA, nama kereta, stasiun, atau relasi..."
+                                aria-label="Cari jadwal kereta api"
+                                className="pl-8"
                             />
                         </div>
-                    </div>
-                </Card>
 
-                {/* Results summary & pagination */}
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span>
-                        {loading
-                            ? 'Memuat dataset jadwal GAPEKA 2026...'
-                            : `Menampilkan ${filteredTrains.length.toLocaleString('id-ID')} perjalanan KA`}
-                    </span>
-                    <div className="flex items-center gap-2">
-                        <Button
-                            variant="outline"
-                            size="xs"
-                            disabled={page <= 1}
-                            onClick={() => setPage((p) => Math.max(1, p - 1))}
-                            aria-label="Halaman sebelumnya"
-                        >
-                            <ChevronLeft className="size-3.5" aria-hidden="true" />
-                        </Button>
-                        <span className="font-mono tabular-nums">
-                            Hal {page} / {totalPages}
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline" size="default" aria-label="Filter kategori kereta">
+                                    <SlidersHorizontal aria-hidden="true" />
+                                    <span>Kategori</span>
+                                    {selectedCategories.size > 0 && (
+                                        <Badge variant="secondary" className="font-mono tabular-nums">
+                                            {selectedCategories.size}
+                                        </Badge>
+                                    )}
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start" className="w-60!">
+                                <DropdownMenuLabel>Kategori Kereta</DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                {CATEGORY_ORDER.map((cat) => {
+                                    const catMeta = CATEGORY_META[cat];
+                                    return (
+                                        <DropdownMenuCheckboxItem
+                                            key={cat}
+                                            checked={allCategoriesSelected || selectedCategories.has(cat)}
+                                            onSelect={(e) => e.preventDefault()}
+                                            onCheckedChange={() => handleToggleCategory(cat)}
+                                        >
+                                            <span
+                                                className="size-2 shrink-0 rounded-full"
+                                                style={{ backgroundColor: catMeta.color }}
+                                                aria-hidden="true"
+                                            />
+                                            <span>{catMeta.label}</span>
+                                        </DropdownMenuCheckboxItem>
+                                    );
+                                })}
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={() => handleToggleCategory('all')}>
+                                    Semua Kategori
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+
+                        <Select value={corridorFilter} onValueChange={setCorridorFilter}>
+                            <SelectTrigger className="w-48" aria-label="Filter koridor">
+                                <SelectValue placeholder="Semua Koridor" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Semua Koridor</SelectItem>
+                                {corridors.map((c) => (
+                                    <SelectItem key={c} value={c}>
+                                        {c}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+
+                        <Select value={operationFilter} onValueChange={(v) => setOperationFilter(v as OperationFilter)}>
+                            <SelectTrigger className="w-36" aria-label="Filter jenis operasi">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Semua Operasi</SelectItem>
+                                <SelectItem value="regular">Reguler</SelectItem>
+                                <SelectItem value="facultative">Fakultatif</SelectItem>
+                            </SelectContent>
+                        </Select>
+
+                        {hasActiveFilters && (
+                            <Button variant="ghost" size="sm" onClick={handleResetFilters}>
+                                Reset
+                            </Button>
+                        )}
+                    </div>
+
+                    {/* Results summary & pagination */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span>
+                            {loading
+                                ? 'Memuat dataset jadwal GAPEKA 2026...'
+                                : `Menampilkan ${filteredTrains.length.toLocaleString('id-ID')} perjalanan KA`}
                         </span>
-                        <Button
-                            variant="outline"
-                            size="xs"
-                            disabled={page >= totalPages}
-                            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                            aria-label="Halaman berikutnya"
-                        >
-                            <ChevronRight className="size-3.5" aria-hidden="true" />
-                        </Button>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={page <= 1}
+                                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                            >
+                                <ChevronLeft aria-hidden="true" />
+                                <span>Sebelumnya</span>
+                            </Button>
+                            <span className="font-mono tabular-nums">
+                                Hal {page} / {totalPages}
+                            </span>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={page >= totalPages}
+                                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                            >
+                                <span>Berikutnya</span>
+                                <ChevronRight aria-hidden="true" />
+                            </Button>
+                        </div>
                     </div>
-                </div>
 
-                {/* Accessible Timetable Table */}
-                <Card className="overflow-hidden">
+                    {/* Accessible Timetable Table */}
                     <div
-                        tabIndex={0}
                         role="region"
-                        aria-labelledby="schedules-table-caption"
-                        className="max-h-[70vh] overflow-auto"
+                        aria-label="Tabel Jadwal Kereta Api GAPEKA 2026"
+                        tabIndex={0}
+                        className="overflow-x-auto rounded-lg border"
                     >
-                        <table className="w-full border-separate border-spacing-0 text-left text-xs">
-                            <caption id="schedules-table-caption" className="visually-hidden">
+                        <Table>
+                            <TableCaption className="sr-only">
                                 Daftar lengkap jadwal perjalanan kereta api Indonesia GAPEKA 2026
-                            </caption>
-                            <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-md">
-                                <tr className="border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground">
-                                    <th scope="col" className="border-b border-border px-4 py-3 font-semibold">
-                                        No. KA
-                                    </th>
-                                    <th scope="col" className="border-b border-border px-4 py-3 font-semibold">
-                                        Nama Kereta &amp; Kelas
-                                    </th>
-                                    <th scope="col" className="border-b border-border px-4 py-3 font-semibold">
-                                        Kategori
-                                    </th>
-                                    <th scope="col" className="border-b border-border px-4 py-3 font-semibold">
-                                        Relasi
-                                    </th>
-                                    <th scope="col" className="border-b border-border px-4 py-3 font-semibold">
-                                        Berangkat
-                                    </th>
-                                    <th scope="col" className="border-b border-border px-4 py-3 font-semibold">
-                                        Tiba
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        className="border-b border-border px-4 py-3 font-semibold text-right"
-                                    >
-                                        Aksi
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border">
+                            </TableCaption>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>No. KA</TableHead>
+                                    <TableHead>Nama Kereta &amp; Kelas</TableHead>
+                                    <TableHead>Kategori</TableHead>
+                                    <TableHead>Relasi</TableHead>
+                                    <TableHead>Berangkat</TableHead>
+                                    <TableHead>Tiba</TableHead>
+                                    <TableHead className="text-right">Aksi</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
                                 {currentRows.map((train) => {
                                     const catMeta =
                                         CATEGORY_META[train.category as TrainCategory] ?? CATEGORY_META.intercity;
@@ -267,35 +321,32 @@ function SchedulesIndexContent() {
 
                                     return (
                                         <Fragment key={train.id}>
-                                            <tr className="hover:bg-muted/40 transition-colors">
-                                                <td className="border-b border-border px-4 py-3 font-mono font-bold whitespace-nowrap">
-                                                    <span
-                                                        className="inline-flex rounded px-2 py-0.5 text-[11px] text-white"
-                                                        style={{ backgroundColor: train.lineColor || catMeta.color }}
-                                                    >
+                                            <TableRow>
+                                                <TableCell className="font-mono font-semibold">
+                                                    <Badge variant="secondary" className="font-mono">
                                                         {train.kaNumber}
-                                                    </span>
-                                                </td>
-                                                <td className="border-b border-border px-4 py-3">
-                                                    <div className="font-semibold text-foreground">{train.name}</div>
-                                                    <div className="text-[11px] text-muted-foreground">
-                                                        {train.serviceClass}
+                                                    </Badge>
+                                                </TableCell>
+                                                <TableCell className="whitespace-normal">
+                                                    <div className="font-medium text-foreground">{train.name}</div>
+                                                    <div className="text-xs text-muted-foreground">
+                                                        {train.serviceClass || train.corridor}
                                                         {train.facultative ? ' • Fakultatif' : ''}
                                                     </div>
-                                                </td>
-                                                <td className="border-b border-border px-4 py-3 whitespace-nowrap">
-                                                    <Badge
-                                                        variant="outline"
-                                                        className={cn(
-                                                            catMeta.badgeBg,
-                                                            catMeta.badgeText,
-                                                            catMeta.badgeBorder,
-                                                        )}
-                                                    >
+                                                </TableCell>
+                                                <TableCell>
+                                                    <Badge variant="outline" className="gap-1.5">
+                                                        <span
+                                                            className="size-2 rounded-full"
+                                                            style={{
+                                                                backgroundColor: train.lineColor || catMeta.color,
+                                                            }}
+                                                            aria-hidden="true"
+                                                        />
                                                         {catMeta.shortLabel}
                                                     </Badge>
-                                                </td>
-                                                <td className="border-b border-border px-4 py-3">
+                                                </TableCell>
+                                                <TableCell className="whitespace-normal">
                                                     <div className="font-medium text-foreground">
                                                         {formatTrainRelation(
                                                             train.relation,
@@ -303,52 +354,47 @@ function SchedulesIndexContent() {
                                                             train.destinationName,
                                                         )}
                                                     </div>
-                                                    <div className="text-[11px] text-muted-foreground">
+                                                    <div className="text-xs text-muted-foreground">
                                                         {commercialCount} stasiun berhenti
                                                         {passCount > 0 ? ` • ${passCount} Ls` : ''}
                                                     </div>
-                                                </td>
-                                                <td className="border-b border-border px-4 py-3 font-mono font-semibold tabular-nums whitespace-nowrap">
+                                                </TableCell>
+                                                <TableCell className="font-mono font-medium tabular-nums">
                                                     {train.depTime}
-                                                </td>
-                                                <td className="border-b border-border px-4 py-3 font-mono font-semibold tabular-nums whitespace-nowrap">
+                                                </TableCell>
+                                                <TableCell className="font-mono font-medium tabular-nums">
                                                     {train.arrTime}
-                                                </td>
-                                                <td className="border-b border-border px-4 py-3 text-right whitespace-nowrap">
+                                                </TableCell>
+                                                <TableCell className="text-right">
                                                     <div className="inline-flex items-center gap-1.5">
                                                         <Button
                                                             variant="ghost"
-                                                            size="xs"
+                                                            size="sm"
                                                             onClick={() =>
                                                                 setExpandedTrainId(isExpanded ? null : train.id)
                                                             }
                                                             aria-expanded={isExpanded}
-                                                            className="gap-1"
                                                         >
                                                             <span>Perhentian</span>
                                                             {isExpanded ? (
-                                                                <ChevronUp className="size-3.5" aria-hidden="true" />
+                                                                <ChevronUp aria-hidden="true" />
                                                             ) : (
-                                                                <ChevronDown className="size-3.5" aria-hidden="true" />
+                                                                <ChevronDown aria-hidden="true" />
                                                             )}
                                                         </Button>
-                                                        <Button asChild variant="outline" size="xs" className="gap-1">
+                                                        <Button asChild variant="outline" size="sm">
                                                             <Link href={`/?train=${encodeURIComponent(train.id)}`}>
-                                                                <MapPinned className="size-3.5" aria-hidden="true" />
-                                                                <span>Lacak di Radar</span>
+                                                                Lacak
                                                             </Link>
                                                         </Button>
                                                     </div>
-                                                </td>
-                                            </tr>
+                                                </TableCell>
+                                            </TableRow>
 
                                             {isExpanded && (
-                                                <tr>
-                                                    <td
-                                                        colSpan={7}
-                                                        className="border-b border-border bg-muted/25 px-4 py-3"
-                                                    >
-                                                        <div className="flex flex-wrap gap-2">
+                                                <TableRow className="bg-muted/30 hover:bg-muted/30">
+                                                    <TableCell colSpan={7} className="whitespace-normal p-4">
+                                                        <div className="flex flex-wrap gap-1.5">
                                                             {train.stops.map((stop, idx) => {
                                                                 const st = stationsMap.get(stop.code);
                                                                 return (
@@ -356,17 +402,17 @@ function SchedulesIndexContent() {
                                                                         key={`${train.id}-${stop.code}-${idx}`}
                                                                         href={`/stations/${encodeURIComponent(stop.code)}`}
                                                                         className={cn(
-                                                                            'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition-colors hover:bg-accent',
+                                                                            'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors hover:bg-accent',
                                                                             stop.pass
-                                                                                ? 'border-border/60 bg-background/40 text-muted-foreground'
-                                                                                : 'border-border bg-card text-foreground',
+                                                                                ? 'border-border/60 bg-background/50 text-muted-foreground'
+                                                                                : 'bg-card text-foreground',
                                                                         )}
                                                                     >
-                                                                        <span className="font-mono font-bold">
+                                                                        <span className="font-mono font-semibold">
                                                                             {formatShortStationCode(stop.code)}
                                                                         </span>
                                                                         <span>{st?.name ?? stop.code}</span>
-                                                                        <span className="font-mono text-[10px] opacity-80">
+                                                                        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                                                                             {stop.pass
                                                                                 ? `Ls ${formatMinutesHHMM(stop.dep, true)}`
                                                                                 : formatMinutesHHMM(stop.dep, true)}
@@ -375,36 +421,25 @@ function SchedulesIndexContent() {
                                                                 );
                                                             })}
                                                         </div>
-                                                    </td>
-                                                </tr>
+                                                    </TableCell>
+                                                </TableRow>
                                             )}
                                         </Fragment>
                                     );
                                 })}
 
                                 {!loading && currentRows.length === 0 && (
-                                    <tr>
-                                        <td
-                                            colSpan={7}
-                                            className="px-4 py-12 text-center text-sm text-muted-foreground"
-                                        >
+                                    <TableRow>
+                                        <TableCell colSpan={7} className="py-12 text-center text-muted-foreground">
                                             Tidak ada jadwal kereta yang cocok dengan filter pencarian.
-                                        </td>
-                                    </tr>
+                                        </TableCell>
+                                    </TableRow>
                                 )}
-                            </tbody>
-                        </table>
+                            </TableBody>
+                        </Table>
                     </div>
-                </Card>
-            </main>
-        </div>
-    );
-}
-
-export default function SchedulesIndex() {
-    return (
-        <FirebaseAuthProvider>
-            <SchedulesIndexContent />
-        </FirebaseAuthProvider>
+                </main>
+            </div>
+        </TooltipProvider>
     );
 }
