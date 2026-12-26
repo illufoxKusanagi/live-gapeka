@@ -1,0 +1,223 @@
+@import 'tailwindcss';
+@import 'maplibre-gl/dist/maplibre-gl.css';
+
+@source '../js';
+@source not '../../storage';
+
+@theme inline {
+    --font-sans:
+        'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji';
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+    color-scheme: dark;
+    --radius: 0.625rem;
+    --background: #090d16;
+    --foreground: #f1f5f9;
+    --card: #0f172a;
+    --card-foreground: #f1f5f9;
+    --popover: #0f172a;
+    --popover-foreground: #f8fafc;
+    --primary: #f97316;
+    --primary-foreground: #090d16;
+    --secondary: #1e293b;
+    --secondary-foreground: #e2e8f0;
+    --muted: #162033;
+    --muted-foreground: #94a3b8;
+    --accent: #1e293b;
+    --accent-foreground: #f8fafc;
+    --destructive: #ef4444;
+    --destructive-foreground: #fef2f2;
+    --border: rgba(148, 163, 184, 0.18);
+    --input: rgba(148, 163, 184, 0.24);
+    --ring: #fb923c;
+}
+
+.light {
+    color-scheme: light;
+    --background: #f8fafc;
+    --foreground: #0f172a;
+    --card: #ffffff;
+    --card-foreground: #0f172a;
+    --popover: #ffffff;
+    --popover-foreground: #0f172a;
+    --primary: #ea580c;
+    --primary-foreground: #ffffff;
+    --secondary: #e2e8f0;
+    --secondary-foreground: #1e293b;
+    --muted: #f1f5f9;
+    --muted-foreground: #475569;
+    --accent: #e2e8f0;
+    --accent-foreground: #0f172a;
+    --destructive: #dc2626;
+    --destructive-foreground: #ffffff;
+    --border: rgba(15, 23, 42, 0.14);
+    --input: rgba(15, 23, 42, 0.22);
+    --ring: #ea580c;
+}
+
+@layer base {
+    * {
+        border-color: var(--border);
+    }
+
+    html,
+    body {
+        background-color: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+    }
+
+    :where(
+        a,
+        button,
+        input,
+        select,
+        textarea,
+        summary,
+        [tabindex],
+        [role='button'],
+        [role='tab'],
+        [role='switch']
+    ):focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+    }
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+@keyframes radar-pulse {
+    0%,
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.45;
+        transform: scale(1.25);
+    }
+}
+
+.animate-radar-pulse {
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .animate-radar-pulse {
+        animation: radar-pulse 1.8s ease-in-out infinite;
+    }
+}
+
+/* MapLibre GL JS sleek overrides */
+.maplibregl-ctrl-group {
+    background: color-mix(in oklab, var(--card) 92%, transparent) !important;
+    border: 1px solid var(--border) !important;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+    border-radius: 0.625rem !important;
+    overflow: hidden;
+}
+
+.maplibregl-ctrl-group button {
+    width: 34px !important;
+    height: 34px !important;
+    background-color: transparent !important;
+    color: var(--foreground) !important;
+}
+
+.maplibregl-ctrl-group button + button {
+    border-top: 1px solid var(--border) !important;
+}
+
+.maplibregl-ctrl-group button:hover {
+    background-color: var(--accent) !important;
+}
+
+.dark .maplibregl-ctrl-icon {
+    filter: invert(0.92) hue-rotate(180deg);
+}
+
+.maplibregl-ctrl-attrib {
+    background: color-mix(in oklab, var(--card) 82%, transparent) !important;
+    color: var(--muted-foreground) !important;
+    border: 1px solid var(--border) !important;
+    font-size: 10px !important;
+    border-radius: 9999px !important;
+}
+
+.maplibregl-ctrl-attrib-button {
+    background-color: transparent !important;
+}
+
+.dark .maplibregl-ctrl-attrib-button {
+    filter: invert(0.92) hue-rotate(180deg);
+}
+
+.maplibregl-ctrl-attrib a {
+    color: var(--muted-foreground) !important;
+}
+
+.maplibregl-popup-content {
+    background: color-mix(in oklab, var(--popover) 96%, transparent) !important;
+    color: var(--popover-foreground) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 0.625rem !important;
+    padding: 0.5rem 0.75rem !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45) !important;
+    backdrop-filter: blur(12px);
+}
+
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
+    border-top-color: var(--popover) !important;
+}
+.maplibregl-popup-anchor-top .maplibregl-popup-tip {
+    border-bottom-color: var(--popover) !important;
+}
+.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+    border-right-color: var(--popover) !important;
+}
+.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+    border-left-color: var(--popover) !important;
+}
