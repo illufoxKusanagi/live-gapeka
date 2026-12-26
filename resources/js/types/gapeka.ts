@@ -65,7 +65,8 @@ export interface DatasetMeta {
 export type RailSpinesMap = Record<string, [number, number][]>;
 
 export interface LiveGPSSession {
-    id?: number;
+    id: string;
+    ownerId: string;
     session_token: string;
     train_id: string;
     ka_number: string;
@@ -81,20 +82,21 @@ export interface LiveGPSSession {
     updated_at?: string;
 }
 
-export type SpottingStatus = 'on_time' | 'delayed' | 'early' | 'passing' | 'dwelling';
+export type SpottingStatus = 'on_time' | 'delayed' | 'early' | 'passing' | 'dwelling' | 'cancelled';
 
 export interface SpottingReport {
-    id: number;
+    id: string;
+    ownerId: string;
     train_id: string;
     ka_number: string;
     train_name: string;
     station_code: string;
     station_name: string;
-    locomotive: string | null;
-    consist_notes: string | null;
+    locomotive: string;
+    consist_notes: string;
     delay_minutes: number;
     status: SpottingStatus | (string & {});
-    notes: string | null;
+    notes: string;
     reporter_name: string;
     created_at: string;
     updated_at?: string;
@@ -146,25 +148,16 @@ export type RailOverlayLayer = 'none' | 'standard' | 'maxspeed' | 'electrificati
 
 export type RegionKey = 'indonesia' | 'jabodetabek' | 'jabar' | 'jateng' | 'jatim' | 'sumatra';
 
-export interface ReverbConfig {
-    enabled: boolean;
-    key: string;
-    host: string;
-    port: number;
-    scheme: string;
-}
+export type RealtimeSyncStatus = 'live' | 'connecting' | 'standby';
 
 export interface SharedPageProps {
     name: string;
     status?: string;
-    reverb?: ReverbConfig;
     [key: string]: unknown;
 }
 
 export interface RadarPageProps extends SharedPageProps {
     meta: DatasetMeta;
-    initialLiveGps: LiveGPSSession[];
-    initialSpottingReports: SpottingReport[];
     focusTrainId?: string;
     focusStationCode?: string;
 }
@@ -178,5 +171,4 @@ export interface SchedulesPageProps extends SharedPageProps {
 export interface StationShowPageProps extends SharedPageProps {
     stationCode: string;
     meta: DatasetMeta;
-    stationSpottingReports: SpottingReport[];
 }

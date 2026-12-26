@@ -3,6 +3,7 @@
         "target": "ESNext",
         "module": "ESNext",
         "moduleResolution": "bundler",
+        "resolveJsonModule": true,
         "jsx": "react-jsx",
         "strict": true,
         "noEmit": true,
@@ -15,5 +16,5 @@
             "@/*": ["./resources/js/*"]
         }
     },
-    "include": ["resources/js/**/*.ts", "resources/js/**/*.tsx", "vite.config.ts"]
+    "include": ["resources/js/**/*.ts", "resources/js/**/*.tsx", "vite.config.ts", "firebase-applet-config.json"]
 }

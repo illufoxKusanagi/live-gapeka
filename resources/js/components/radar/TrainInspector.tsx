@@ -1,5 +1,18 @@
 import { useState } from 'react';
-import { Binoculars, CheckCircle2, Compass, Crosshair, Gauge, Navigation, Radio, Train } from 'lucide-react';
+import {
+    Binoculars,
+    CheckCircle2,
+    Compass,
+    Crosshair,
+    ExternalLink,
+    Gauge,
+    LogIn,
+    Navigation,
+    Radio,
+    Train,
+    Trash2,
+} from 'lucide-react';
+import { useFirebaseAuth } from '@/components/radar/FirebaseAuthContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -8,6 +21,7 @@ import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { deleteSpottingReport } from '@/lib/firestore-radar';
 import {
     CATEGORY_META,
     cn,
@@ -48,6 +62,9 @@ export function TrainInspector({
     onOpenSpotting,
 }: TrainInspectorProps) {
     const [showPassThrough, setShowPassThrough] = useState(true);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
+    const { user, signingIn, authError, needsExternalBrowser, standaloneSignInUrl, signIn } = useFirebaseAuth();
 
     if (!train) return null;
 
@@ -55,6 +72,18 @@ export function TrainInspector({
     const trainReports = spottingReports.filter((r) => r.train_id === train.id);
     const effectiveT = activeState?.effectiveSimMinutes ?? simMinutes;
     const visibleStops = showPassThrough ? train.stops : train.stops.filter((s) => !s.pass);
+
+    const handleDeleteReport = async (reportId: string) => {
+        setDeletingId(reportId);
+        setDeleteError(null);
+        try {
+            await deleteSpottingReport(reportId);
+        } catch {
+            setDeleteError('Gagal menghapus laporan spotting. Pastikan Anda masuk sebagai pemilik laporan.');
+        } finally {
+            setDeletingId(null);
+        }
+    };
 
     const statusBadge = activeState?.isLiveGps ? (
         <Badge variant="emerald">
@@ -73,7 +102,7 @@ export function TrainInspector({
 
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent side="right" className="flex flex-col p-0 overflow-hidden">
+            <SheetContent side="right" className="flex flex-col overflow-hidden p-0">
                 <SheetHeader className="bg-card/80">
                     <div className="flex items-center gap-2">
                         <span
@@ -196,7 +225,7 @@ export function TrainInspector({
                         <TabsTrigger value="stops">
                             Perjalanan ({train.stops.filter((s) => !s.pass).length} Stasiun)
                         </TabsTrigger>
-                        <TabsTrigger value="spotting">Spotting & Info ({trainReports.length})</TabsTrigger>
+                        <TabsTrigger value="spotting">Spotting &amp; Info ({trainReports.length})</TabsTrigger>
                     </TabsList>
 
                     <TabsContent value="stops" className="flex min-h-0 flex-1 flex-col">
@@ -217,7 +246,7 @@ export function TrainInspector({
                         </div>
 
                         <ScrollArea className="flex-1 pr-2 pb-4">
-                            <ol className="relative ml-2.5 border-l border-border pl-4 space-y-2.5">
+                            <ol className="relative ml-2.5 space-y-2.5 border-l border-border pl-4">
                                 {visibleStops.map((stop, idx) => {
                                     const st = stationsMap.get(stop.code);
                                     const isCurrent = activeState?.currentStopCode === stop.code;
@@ -229,7 +258,7 @@ export function TrainInspector({
                                             <span
                                                 aria-hidden="true"
                                                 className={cn(
-                                                    'absolute -left-[21px] top-1.5 flex size-2.5 items-center justify-center rounded-full border',
+                                                    'absolute top-1.5 -left-[21px] flex size-2.5 items-center justify-center rounded-full border',
                                                     isCurrent
                                                         ? 'border-amber-400 bg-amber-400 ring-4 ring-amber-400/20'
                                                         : isPassed
@@ -243,7 +272,7 @@ export function TrainInspector({
                                                 type="button"
                                                 onClick={() => onSelectStation(stop.code)}
                                                 className={cn(
-                                                    'flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/70 cursor-pointer',
+                                                    'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/70',
                                                     isCurrent && 'bg-amber-500/10 ring-1 ring-amber-500/35',
                                                     isPassed && !isCurrent && 'opacity-65',
                                                 )}
@@ -308,7 +337,7 @@ export function TrainInspector({
                     <TabsContent value="spotting" className="flex min-h-0 flex-1 flex-col">
                         <ScrollArea className="flex-1 pr-2 pb-4">
                             <div className="space-y-3 py-2">
-                                <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs space-y-1.5">
+                                <div className="space-y-1.5 rounded-lg border border-border bg-muted/40 p-3 text-xs">
                                     <div className="flex justify-between">
                                         <span className="text-muted-foreground">Koridor</span>
                                         <span className="font-medium">{train.corridor || '-'}</span>
@@ -340,7 +369,49 @@ export function TrainInspector({
                                     </Button>
                                 </div>
 
-                                {trainReports.length === 0 ? (
+                                {deleteError && (
+                                    <div
+                                        role="alert"
+                                        className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+                                    >
+                                        {deleteError}
+                                    </div>
+                                )}
+
+                                {!user ? (
+                                    <div className="space-y-2.5 rounded-lg border border-border bg-muted/30 p-4 text-center text-xs">
+                                        <p className="text-muted-foreground">
+                                            Masuk dengan Google untuk melihat laporan spotting komunitas dan mencatat
+                                            pengamatan langsung KA {train.kaNumber}.
+                                        </p>
+                                        <Button
+                                            type="button"
+                                            size="xs"
+                                            disabled={signingIn}
+                                            onClick={() => void signIn()}
+                                            className="gap-1.5"
+                                        >
+                                            <LogIn className="size-3.5" aria-hidden="true" />
+                                            <span>{signingIn ? 'Masuk...' : 'Masuk dengan Google'}</span>
+                                        </Button>
+                                        {(needsExternalBrowser || authError) && (
+                                            <div className="space-y-1 pt-1">
+                                                {authError && <p className="text-red-300">{authError}</p>}
+                                                {needsExternalBrowser && (
+                                                    <a
+                                                        href={standaloneSignInUrl}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="inline-flex items-center gap-1 font-semibold text-amber-300 underline hover:text-amber-200"
+                                                    >
+                                                        <span>Open in Browser to Sign In</span>
+                                                        <ExternalLink className="size-3" aria-hidden="true" />
+                                                    </a>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : trainReports.length === 0 ? (
                                     <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
                                         Belum ada laporan spotting untuk KA {train.kaNumber}. Jadilah pelapor pertama!
                                     </div>
@@ -350,10 +421,11 @@ export function TrainInspector({
                                             const stMeta =
                                                 SPOTTING_STATUS_META[report.status as SpottingStatus] ??
                                                 SPOTTING_STATUS_META.on_time;
+                                            const isOwner = report.ownerId === user.uid;
                                             return (
                                                 <li
                                                     key={report.id}
-                                                    className="rounded-lg border border-border bg-card/80 p-3 text-xs space-y-1.5"
+                                                    className="space-y-1.5 rounded-lg border border-border bg-card/80 p-3 text-xs"
                                                 >
                                                     <div className="flex items-center justify-between gap-2">
                                                         <span className="font-semibold text-foreground">
@@ -395,7 +467,20 @@ export function TrainInspector({
                                                             />
                                                             {report.reporter_name}
                                                         </span>
-                                                        <span>{formatRelativeWibTime(report.created_at)}</span>
+                                                        <div className="flex items-center gap-2">
+                                                            <span>{formatRelativeWibTime(report.created_at)}</span>
+                                                            {isOwner && (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={deletingId === report.id}
+                                                                    onClick={() => void handleDeleteReport(report.id)}
+                                                                    aria-label="Hapus laporan spotting"
+                                                                    className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
+                                                                >
+                                                                    <Trash2 className="size-3" aria-hidden="true" />
+                                                                </button>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                 </li>
                                             );

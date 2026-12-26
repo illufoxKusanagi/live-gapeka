@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MapPinned, Radio, Search, TrainFront } from 'lucide-react';
+import { FirebaseAuthProvider } from '@/components/radar/FirebaseAuthContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -21,7 +22,7 @@ import type { SchedulesPageProps, Station, TrainCategory, TrainSchedule } from '
 
 const PAGE_SIZE = 50;
 
-export default function SchedulesIndex() {
+function SchedulesIndexContent() {
     const { meta, initialQuery = '', initialCategory = 'all' } = usePage<SchedulesPageProps>().props;
 
     const [loading, setLoading] = useState(true);
@@ -397,5 +398,13 @@ export default function SchedulesIndex() {
                 </Card>
             </main>
         </div>
+    );
+}
+
+export default function SchedulesIndex() {
+    return (
+        <FirebaseAuthProvider>
+            <SchedulesIndexContent />
+        </FirebaseAuthProvider>
     );
 }

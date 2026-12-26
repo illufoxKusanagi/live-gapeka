@@ -1,0 +1,190 @@
+{
+    "entities": {
+        "LiveGPSSession": {
+            "title": "Live GPS Session",
+            "description": "An active crowdsourced on-board GPS broadcast for an Indonesian railway service.",
+            "type": "object",
+            "properties": {
+                "ownerId": {
+                    "type": "string",
+                    "description": "Firebase Auth UID of the railfan broadcasting this GPS session.",
+                    "maxLength": 128
+                },
+                "session_token": {
+                    "type": "string",
+                    "description": "Client-generated session identifier.",
+                    "maxLength": 128,
+                    "pattern": "^[a-zA-Z0-9_-]+$"
+                },
+                "train_id": {
+                    "type": "string",
+                    "description": "Canonical GAPEKA 2026 train identifier.",
+                    "maxLength": 128
+                },
+                "ka_number": {
+                    "type": "string",
+                    "description": "Official KA / trip number.",
+                    "maxLength": 48
+                },
+                "train_name": {
+                    "type": "string",
+                    "description": "Display name of the train service.",
+                    "maxLength": 120
+                },
+                "reporter_name": {
+                    "type": "string",
+                    "description": "Public display nickname chosen by the reporter (no email or PII).",
+                    "maxLength": 60
+                },
+                "lat": {
+                    "type": "number",
+                    "description": "WGS-84 latitude within Indonesia bounds (-11 to 6)."
+                },
+                "lng": {
+                    "type": "number",
+                    "description": "WGS-84 longitude within Indonesia bounds (95 to 141)."
+                },
+                "speed_kmh": {
+                    "type": "number",
+                    "description": "Instantaneous ground speed in km/h (0 to 420)."
+                },
+                "heading": {
+                    "type": "number",
+                    "description": "Travel bearing in degrees (0 to 360)."
+                },
+                "accuracy_m": {
+                    "type": "number",
+                    "description": "Reported GPS horizontal accuracy in meters (0 to 5000)."
+                },
+                "expires_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Firestore Timestamp when this live broadcast expires (5-minute TTL)."
+                },
+                "created_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Firestore Timestamp when this session started (immutable)."
+                },
+                "updated_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Firestore Timestamp of the latest GPS heartbeat."
+                }
+            },
+            "required": [
+                "ownerId",
+                "session_token",
+                "train_id",
+                "ka_number",
+                "train_name",
+                "reporter_name",
+                "lat",
+                "lng",
+                "speed_kmh",
+                "heading",
+                "accuracy_m",
+                "expires_at",
+                "created_at",
+                "updated_at"
+            ]
+        },
+        "SpottingReport": {
+            "title": "Railfan Spotting Report",
+            "description": "A community railfan sighting documenting locomotive, consist, timeliness, and notes at a station.",
+            "type": "object",
+            "properties": {
+                "ownerId": {
+                    "type": "string",
+                    "description": "Firebase Auth UID of the reporter who created this sighting.",
+                    "maxLength": 128
+                },
+                "train_id": {
+                    "type": "string",
+                    "description": "Canonical GAPEKA 2026 train identifier.",
+                    "maxLength": 128
+                },
+                "ka_number": {
+                    "type": "string",
+                    "description": "Official KA / trip number.",
+                    "maxLength": 48
+                },
+                "train_name": {
+                    "type": "string",
+                    "description": "Display name of the spotted train.",
+                    "maxLength": 120
+                },
+                "station_code": {
+                    "type": "string",
+                    "description": "Uppercase station code where the train was spotted.",
+                    "maxLength": 32,
+                    "pattern": "^[A-Z0-9_-]+$"
+                },
+                "station_name": {
+                    "type": "string",
+                    "description": "Station display name.",
+                    "maxLength": 120
+                },
+                "locomotive": {
+                    "type": "string",
+                    "description": "Spotted locomotive or EMU series (e.g. CC 206 13 55).",
+                    "maxLength": 64
+                },
+                "consist_notes": {
+                    "type": "string",
+                    "description": "Optional consist/formation details.",
+                    "maxLength": 200
+                },
+                "delay_minutes": {
+                    "type": "integer",
+                    "description": "Estimated variance vs GAPEKA schedule in minutes (-60 to 720)."
+                },
+                "status": {
+                    "type": "string",
+                    "description": "Observed train operational status.",
+                    "enum": ["on_time", "delayed", "early", "passing", "dwelling", "cancelled"]
+                },
+                "notes": {
+                    "type": "string",
+                    "description": "Optional field observation notes.",
+                    "maxLength": 500
+                },
+                "reporter_name": {
+                    "type": "string",
+                    "description": "Public display nickname of the reporter (no email or PII).",
+                    "maxLength": 60
+                },
+                "created_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Firestore Timestamp when the sighting was logged (immutable)."
+                }
+            },
+            "required": [
+                "ownerId",
+                "train_id",
+                "ka_number",
+                "train_name",
+                "station_code",
+                "station_name",
+                "locomotive",
+                "consist_notes",
+                "delay_minutes",
+                "status",
+                "notes",
+                "reporter_name",
+                "created_at"
+            ]
+        }
+    },
+    "firestore": {
+        "/live_gps_sessions/{sessionId}": {
+            "schema": "LiveGPSSession",
+            "description": "Active community on-board Live GPS sessions readable by signed-in users and writable/deletable only by their ownerId."
+        },
+        "/spotting_reports/{reportId}": {
+            "schema": "SpottingReport",
+            "description": "Community railfan spotting sightings readable by signed-in users and writable/deletable only by their ownerId."
+        }
+    }
+}

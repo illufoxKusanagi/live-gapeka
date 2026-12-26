@@ -297,4 +297,8 @@ export const SPOTTING_STATUS_META: Record<SpottingStatus, { label: string; color
         label: 'Berhenti di Stasiun',
         colorClass: 'bg-orange-500/15 text-orange-400 border-orange-500/35',
     },
+    cancelled: {
+        label: 'Dibatalkan',
+        colorClass: 'bg-red-500/15 text-red-400 border-red-500/35',
+    },
 };

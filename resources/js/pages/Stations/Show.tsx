@@ -6,11 +6,15 @@ import {
     Binoculars,
     CalendarRange,
     CheckCircle2,
+    ExternalLink,
+    LogIn,
     MapPin,
     Radio,
     Train,
     TrainFront,
+    Trash2,
 } from 'lucide-react';
+import { FirebaseAuthProvider, useFirebaseAuth } from '@/components/radar/FirebaseAuthContext';
 import { SpottingReportDialog } from '@/components/radar/SpottingReportDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,7 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { loadAllTrains, loadStations } from '@/lib/data-loader';
-import { subscribeRadarRealtime } from '@/lib/echo';
+import { deleteSpottingReport, subscribeSpottingReports } from '@/lib/firestore-radar';
 import { getStationBoard, getWibMinutesNow } from '@/lib/simulation/engine';
 import {
     CATEGORY_META,
@@ -29,14 +33,18 @@ import {
 } from '@/lib/utils';
 import type { SpottingReport, SpottingStatus, Station, StationShowPageProps, TrainSchedule } from '@/types/gapeka';
 
-export default function StationsShow() {
-    const { stationCode, meta, stationSpottingReports, reverb } = usePage<StationShowPageProps>().props;
+function StationsShowContent() {
+    const { stationCode, meta } = usePage<StationShowPageProps>().props;
+    const { user, authReady, signingIn, authError, needsExternalBrowser, standaloneSignInUrl, signIn } =
+        useFirebaseAuth();
 
     const [loading, setLoading] = useState(true);
     const [stations, setStations] = useState<Station[]>([]);
     const [stationsMap, setStationsMap] = useState<Map<string, Station>>(() => new Map());
     const [trains, setTrains] = useState<TrainSchedule[]>([]);
-    const [reports, setReports] = useState<SpottingReport[]>(stationSpottingReports);
+    const [reports, setReports] = useState<SpottingReport[]>([]);
+    const [spottingError, setSpottingError] = useState<string | null>(null);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
     const [simMinutes, setSimMinutes] = useState(() => getWibMinutesNow());
     const [spottingMode, setSpottingMode] = useState(false);
     const [spottingDialogOpen, setSpottingDialogOpen] = useState(false);
@@ -62,16 +70,37 @@ export default function StationsShow() {
         return () => window.clearInterval(timer);
     }, []);
 
+    // Auth-gated spotting listener scoped to this station
     useEffect(() => {
-        const upper = stationCode.toUpperCase();
-        return subscribeRadarRealtime(reverb, {
-            onSpottingReported: (report) => {
-                if (report.station_code.toUpperCase() === upper) {
-                    setReports((prev) => [report, ...prev.filter((r) => r.id !== report.id)].slice(0, 100));
-                }
+        if (!authReady || !user) {
+            setReports([]);
+            setSpottingError(null);
+            return;
+        }
+
+        return subscribeSpottingReports(
+            { stationCode, max: 100 },
+            (nextReports) => {
+                setReports(nextReports);
+                setSpottingError(null);
             },
-        });
-    }, [stationCode, reverb]);
+            () => {
+                setSpottingError('Gagal memuat laporan railfan untuk stasiun ini.');
+            },
+        );
+    }, [authReady, user, stationCode]);
+
+    const handleDeleteReport = async (reportId: string) => {
+        setDeletingId(reportId);
+        setSpottingError(null);
+        try {
+            await deleteSpottingReport(reportId);
+        } catch {
+            setSpottingError('Gagal menghapus laporan spotting. Pastikan Anda masuk sebagai pemilik laporan.');
+        } finally {
+            setDeletingId(null);
+        }
+    };
 
     const station = useMemo(() => stationsMap.get(stationCode.toUpperCase()) ?? null, [stationsMap, stationCode]);
 
@@ -105,7 +134,7 @@ export default function StationsShow() {
                             </div>
                             <p className="text-xs text-muted-foreground">
                                 {station ? `${station.daop || station.network} • ${station.island}` : 'GAPEKA 2026'} •{' '}
-                                <span className="font-mono tabular-nums text-foreground">
+                                <span className="font-mono text-foreground tabular-nums">
                                     {formatMinutesHHMMSS(simMinutes)} WIB
                                 </span>
                             </p>
@@ -207,7 +236,7 @@ export default function StationsShow() {
 
                 {/* Departure / Arrival / Ls Board & Community Spotting */}
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                    <section className="lg:col-span-2 space-y-3" aria-labelledby="station-board-heading">
+                    <section className="space-y-3 lg:col-span-2" aria-labelledby="station-board-heading">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <h2 id="station-board-heading" className="text-base font-semibold">
                                 Papan Keberangkatan, Kedatangan &amp; Melintas Langsung (3 Jam)
@@ -251,7 +280,7 @@ export default function StationsShow() {
                                             </th>
                                             <th
                                                 scope="col"
-                                                className="border-b border-border px-4 py-3 font-semibold text-right"
+                                                className="border-b border-border px-4 py-3 text-right font-semibold"
                                             >
                                                 Radar
                                             </th>
@@ -263,7 +292,7 @@ export default function StationsShow() {
                                                 CATEGORY_META[entry.train.category] ?? CATEGORY_META.intercity;
                                             return (
                                                 <tr key={`${entry.train.id}-${idx}`} className="hover:bg-muted/35">
-                                                    <td className="px-4 py-3 font-mono font-bold tabular-nums whitespace-nowrap">
+                                                    <td className="px-4 py-3 font-mono font-bold whitespace-nowrap tabular-nums">
                                                         {formatMinutesHHMM(entry.eventTimeMin)}
                                                     </td>
                                                     <td className="px-4 py-3">
@@ -341,7 +370,49 @@ export default function StationsShow() {
                             </Button>
                         </div>
 
-                        {reports.length === 0 ? (
+                        {spottingError && (
+                            <div
+                                role="alert"
+                                className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+                            >
+                                {spottingError}
+                            </div>
+                        )}
+
+                        {!user ? (
+                            <Card className="space-y-3 p-5 text-center text-xs">
+                                <p className="text-muted-foreground">
+                                    Masuk dengan Google untuk melihat laporan spotting komunitas dan membagikan info
+                                    lokomotif di Stasiun {station?.name ?? stationCode}.
+                                </p>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={signingIn}
+                                    onClick={() => void signIn()}
+                                    className="gap-1.5"
+                                >
+                                    <LogIn className="size-3.5" aria-hidden="true" />
+                                    <span>{signingIn ? 'Masuk...' : 'Masuk dengan Google'}</span>
+                                </Button>
+                                {(needsExternalBrowser || authError) && (
+                                    <div className="space-y-1">
+                                        {authError && <p className="text-red-300">{authError}</p>}
+                                        {needsExternalBrowser && (
+                                            <a
+                                                href={standaloneSignInUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 font-semibold text-amber-300 underline hover:text-amber-200"
+                                            >
+                                                <span>Open in Browser to Sign In</span>
+                                                <ExternalLink className="size-3" aria-hidden="true" />
+                                            </a>
+                                        )}
+                                    </div>
+                                )}
+                            </Card>
+                        ) : reports.length === 0 ? (
                             <Card className="p-6 text-center text-xs text-muted-foreground">
                                 Belum ada laporan spotting di Stasiun {station?.name ?? stationCode}.
                             </Card>
@@ -351,9 +422,10 @@ export default function StationsShow() {
                                     const stMeta =
                                         SPOTTING_STATUS_META[report.status as SpottingStatus] ??
                                         SPOTTING_STATUS_META.on_time;
+                                    const isOwner = report.ownerId === user.uid;
                                     return (
                                         <li key={report.id}>
-                                            <Card className="p-3.5 text-xs space-y-1.5">
+                                            <Card className="space-y-1.5 p-3.5 text-xs">
                                                 <div className="flex items-center justify-between gap-2">
                                                     <span className="font-semibold">
                                                         <span className="font-mono text-primary">
@@ -395,7 +467,20 @@ export default function StationsShow() {
                                                         />
                                                         {report.reporter_name}
                                                     </span>
-                                                    <span>{formatRelativeWibTime(report.created_at)}</span>
+                                                    <div className="flex items-center gap-2">
+                                                        <span>{formatRelativeWibTime(report.created_at)}</span>
+                                                        {isOwner && (
+                                                            <button
+                                                                type="button"
+                                                                disabled={deletingId === report.id}
+                                                                onClick={() => void handleDeleteReport(report.id)}
+                                                                aria-label="Hapus laporan spotting"
+                                                                className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
+                                                            >
+                                                                <Trash2 className="size-3" aria-hidden="true" />
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </Card>
                                         </li>
@@ -421,5 +506,13 @@ export default function StationsShow() {
                 }}
             />
         </div>
+    );
+}
+
+export default function StationsShow() {
+    return (
+        <FirebaseAuthProvider>
+            <StationsShowContent />
+        </FirebaseAuthProvider>
     );
 }

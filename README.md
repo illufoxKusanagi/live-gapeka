@@ -1,11 +1,17 @@
 # Live GAPEKA 2026
 
-Real-time Indonesian railway radar, timetable explorer, station spotting board, and crowdsourced GPS/railfan reporting web application powered by **GAPEKA 2026 (KP-DJKA No. 116 Tahun 2026)**, **2026–2027 GTFS feeds**, and **OpenStreetMap physical railway track geometry**.
+Real-time Indonesian railway radar, timetable explorer, station spotting board, and crowdsourced Live GPS / railfan reporting web application powered by **GAPEKA 2026 (KP-DJKA No. 116 Tahun 2026)**, **2026–2027 GTFS feeds**, and **OpenStreetMap physical railway track geometry**.
+
+## Live Deployment
+
+- **Cloud Run Service:** `live-gapeka` (`asia-south1`)
+- **Live URL:** https://live-gapeka-948010164862.asia-south1.run.app
 
 ## Tech Stack
 
-- **Backend:** [Laravel for Go](https://laravel.com/go/docs) (`go.laravel.com v0.5.0`, Go 1.27+), pure-Go **SQLite** (`go.laravel.com/db/sqlite`), and local **Reverb WebSockets** (`go.laravel.com/broadcast`)
-- **Frontend:** **Inertia v3** + **React 19** + **TypeScript** + **Tailwind CSS v4** + **shadcn/ui** (Radix UI) + **MapLibre GL JS v6** (WebGL) + `laravel-echo` / `pusher-js`
+- **Backend:** [Laravel for Go](https://laravel.com/go/docs) (`go.laravel.com v0.5.0`, Go 1.27+) compiled to a static Linux binary (`./server`) deployed on **Google Cloud Run** (`osonly24`)
+- **Database & Auth:** **Firestore Enterprise** (`live-gapeka-db`) with real-time `onSnapshot` sync, audited [`firestore.rules`](firestore.rules), and **Firebase Auth (Google Sign-In)**
+- **Frontend:** **Inertia v3** + **React 19** + **TypeScript** + **Tailwind CSS v4** + **shadcn/ui** (Radix UI) + **MapLibre GL JS v6** (WebGL)
 
 ## Dataset Coverage (`public/data/`)
 
@@ -18,52 +24,43 @@ Real-time Indonesian railway radar, timetable explorer, station spotting board, 
   - **88 Freight / Parcel**
 - **1,502 track-snapped rail spines** (`public/data/rail-spines.json`) and **613 simplified railway corridor features** (`public/data/rail-network.geojson`) — zero straight-line fallbacks (`direct: 0`).
 
-> **Data Accuracy Note:** KRL Jabodetabek, MRT Jakarta, LRT Jabodebek/Jakarta/Palembang, and KCIC Whoosh use exact stop-by-stop GTFS timetables. Java KAI Intercity, Local, and Freight schedules use official KP-DJKA 116 origin/destination departure & arrival times with intermediate commercial stops and non-stop pass-through (`Ls`) timings computed distance-proportionally along the physical Master Rail Spines.
+> **Data Accuracy Note:** KRL Jabodetabek, MRT Jakarta, LRT Jabodebek/Jakarta/Palembang, and KCIC Whoosh use exact stop-by-stop 2026–2027 GTFS timetables. Java KAI Intercity, Local, and Freight schedules use official KP-DJKA 116 origin/destination departure & arrival times with intermediate commercial stops and non-stop pass-through (`Ls`) timings computed distance-proportionally along the physical Master Rail Spines.
 
 ## Local Development Setup
-
-### Prerequisites
-- **Go 1.27+**
-- **Node.js 22+** (`npm`)
-- **Laravel CLI** (`laravel` — see Laravel for Go installation docs)
-
-### Quick Start
 
 ```bash
 git clone https://github.com/illufoxKusanagi/live-gapeka.git
 cd live-gapeka
 
-# 1. Configure environment
 cp .env.example .env
 laravel key:generate
-
-# 2. Install dependencies & run SQLite migrations
 go mod tidy
 npm install
-laravel migrate
 
-# 3. Start the Go server, queue worker, and Vite dev server
+# Run Go server + Vite dev server
 laravel dev
-
-# 4. (Optional, second terminal) Start local Reverb WebSockets for live GPS & spotting broadcasts
-laravel reverb:start
 ```
-
-Open the app URL shown by `laravel dev` (default `http://localhost:8000`). If Reverb is not running, the radar and SQLite persistence continue working seamlessly in local mode.
 
 ## Verification & Testing
 
 ```bash
-# Backend checks & Go feature tests
 go vet ./...
 go test -v ./tests/feature/...
-
-# Frontend typecheck, lint/format check, and production build
 npm run types:check
 npm run check
 npm run build
 ```
 
-## Rebuilding Dataset from Raw Sources
+## Deploying to Google Cloud Run
 
-Reproducible build scripts live in [`scripts/build_gapeka_data.py`](scripts/build_gapeka_data.py) and [`scripts/build_rail_spines.mjs`](scripts/build_rail_spines.mjs). Precomputed JSON/GeoJSON datasets are already committed under `public/data/`, so raw source files in `data/raw/` (gitignored) are not required to run the application.
+```bash
+npm run build
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o server .
+CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy live-gapeka \
+  --project=scientific-doodad-kc43l \
+  --source . --no-build --base-image=osonly24 --run-upload \
+  --region=asia-south1 --allow-unauthenticated \
+  --max=1 --no-cpu-boost \
+  --set-env-vars="APP_ENV=production,APP_DEBUG=false,APP_NAME=Live GAPEKA 2026" \
+  --labels=managed-by=antigravity --quiet
+```

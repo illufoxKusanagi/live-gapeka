@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LocateFixed, Radio, Square, Wifi } from 'lucide-react';
+import type { Timestamp } from 'firebase/firestore';
+import { ExternalLink, LocateFixed, LogIn, Radio, Square, Wifi } from 'lucide-react';
+import { useFirebaseAuth } from '@/components/radar/FirebaseAuthContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,6 +15,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { auth } from '@/lib/firebase';
+import { deleteLiveGpsSession, getDefaultNicknameFromUser, upsertLiveGpsSession } from '@/lib/firestore-radar';
 import type { ActiveTrainState, LiveGPSSession, TrainSchedule } from '@/types/gapeka';
 
 interface ShareGpsDialogProps {
@@ -41,6 +45,9 @@ export function ShareGpsDialog({
     onSessionUpdated,
     onSessionStopped,
 }: ShareGpsDialogProps) {
+    const { user, signingIn, authError, needsExternalBrowser, standaloneSignInUrl, signIn, clearAuthError } =
+        useFirebaseAuth();
+
     const [trainSearch, setTrainSearch] = useState('');
     const [selectedTrainId, setSelectedTrainId] = useState<string>(initialTrain?.id ?? '');
     const [reporterName, setReporterName] = useState('Penumpang KA');
@@ -53,6 +60,8 @@ export function ShareGpsDialog({
 
     const watchIdRef = useRef<number | null>(null);
     const intervalIdRef = useRef<number | null>(null);
+    const activeDocIdRef = useRef<string | null>(null);
+    const createdAtRef = useRef<Timestamp | null>(null);
     const latestCoordsRef = useRef<{
         lat: number;
         lng: number;
@@ -68,6 +77,21 @@ export function ShareGpsDialog({
             setSelectedTrainId(initialTrain.id);
         }
     }, [initialTrain]);
+
+    useEffect(() => {
+        if (user) {
+            setReporterName((prev) =>
+                prev === 'Penumpang KA' || !prev.trim() ? getDefaultNicknameFromUser(user, 'Penumpang KA') : prev,
+            );
+        }
+    }, [user]);
+
+    useEffect(() => {
+        if (open) {
+            clearAuthError();
+            setErrorMessage(null);
+        }
+    }, [open, clearAuthError]);
 
     const selectedTrain = useMemo(
         () => trains.find((t) => t.id === selectedTrainId) ?? initialTrain ?? null,
@@ -92,53 +116,7 @@ export function ShareGpsDialog({
             .slice(0, 10);
     }, [trainSearch, trains, activeTrainsById]);
 
-    const postGpsPing = async (
-        token: string,
-        train: TrainSchedule,
-        coords: { lat: number; lng: number; speedKmh: number; heading: number; accuracyM: number },
-    ) => {
-        try {
-            const res = await fetch('/api/live-gps', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                },
-                body: JSON.stringify({
-                    session_token: token,
-                    train_id: train.id,
-                    ka_number: train.kaNumber,
-                    train_name: train.name,
-                    reporter_name: reporterName.trim() || 'Penumpang KA',
-                    lat: coords.lat,
-                    lng: coords.lng,
-                    speed_kmh: coords.speedKmh,
-                    heading: coords.heading,
-                    accuracy_m: coords.accuracyM,
-                }),
-            });
-            if (!res.ok) {
-                const errText = await res.text();
-                setErrorMessage(`Gagal mengirim posisi (${res.status}): ${errText.slice(0, 120)}`);
-                return;
-            }
-            const data = (await res.json()) as { session?: LiveGPSSession };
-            if (data.session) {
-                onSessionUpdated(data.session);
-            }
-            setErrorMessage(null);
-            setLastPingCoords({
-                lat: coords.lat,
-                lng: coords.lng,
-                speed: Math.round(coords.speedKmh),
-            });
-            setStatusMessage('Siaran GPS aktif — diperbarui setiap 10 detik');
-        } catch {
-            setErrorMessage('Koneksi ke server /api/live-gps gagal.');
-        }
-    };
-
-    const stopSharing = async () => {
+    const clearWatchAndTimer = () => {
         if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
             navigator.geolocation.clearWatch(watchIdRef.current);
             watchIdRef.current = null;
@@ -147,22 +125,80 @@ export function ShareGpsDialog({
             window.clearInterval(intervalIdRef.current);
             intervalIdRef.current = null;
         }
+    };
+
+    const postGpsPing = async (
+        token: string,
+        train: TrainSchedule,
+        coords: { lat: number; lng: number; speedKmh: number; heading: number; accuracyM: number },
+        overrideUser?: typeof user,
+    ) => {
+        const activeUser = overrideUser ?? auth.currentUser;
+        if (!activeUser) {
+            setErrorMessage('Sesi masuk Google berakhir. Silakan masuk kembali untuk melanjutkan siaran GPS.');
+            clearWatchAndTimer();
+            setIsSharing(false);
+            return;
+        }
+
+        try {
+            const result = await upsertLiveGpsSession(
+                activeUser,
+                {
+                    session_token: token,
+                    train_id: train.id,
+                    ka_number: train.kaNumber,
+                    train_name: train.name,
+                    reporter_name: reporterName.trim() || getDefaultNicknameFromUser(activeUser, 'Penumpang KA'),
+                    lat: coords.lat,
+                    lng: coords.lng,
+                    speed_kmh: coords.speedKmh,
+                    heading: coords.heading,
+                    accuracy_m: coords.accuracyM,
+                },
+                createdAtRef.current,
+            );
+            createdAtRef.current = result.createdAt;
+            activeDocIdRef.current = result.docId;
+            onSessionUpdated(result.session);
+            setErrorMessage(null);
+            setLastPingCoords({
+                lat: coords.lat,
+                lng: coords.lng,
+                speed: Math.round(coords.speedKmh),
+            });
+            setStatusMessage('Siaran GPS aktif — diperbarui setiap 10 detik');
+        } catch (err) {
+            const raw = err instanceof Error ? err.message : String(err);
+            setErrorMessage(
+                raw.startsWith('{')
+                    ? 'Gagal mengirim posisi Live GPS. Periksa izin akun atau koneksi internet Anda.'
+                    : raw,
+            );
+        }
+    };
+
+    const stopSharing = async () => {
+        clearWatchAndTimer();
 
         const token = sessionToken;
+        const docId = activeDocIdRef.current;
         const trainId = selectedTrain?.id ?? '';
+
         setIsSharing(false);
         setSessionToken(null);
+        activeDocIdRef.current = null;
+        createdAtRef.current = null;
         setStatusMessage('Siaran GPS dihentikan.');
 
-        if (token) {
+        if (docId) {
             try {
-                await fetch(`/api/live-gps/${encodeURIComponent(token)}`, {
-                    method: 'DELETE',
-                    headers: { Accept: 'application/json' },
-                });
+                await deleteLiveGpsSession(docId);
             } catch {
-                // Ignore cleanup failure
+                // Ignore cleanup failure when stopping broadcast
             }
+        }
+        if (token) {
             onSessionStopped(token, trainId);
         }
     };
@@ -174,7 +210,19 @@ export function ShareGpsDialog({
         }
 
         setErrorMessage(null);
+        let activeUser = user ?? auth.currentUser;
+        if (!activeUser) {
+            setStatusMessage('Menunggu masuk dengan Google...');
+            activeUser = await signIn();
+            if (!activeUser) {
+                setStatusMessage(null);
+                return;
+            }
+        }
+
         const token = generateSessionToken();
+        createdAtRef.current = null;
+        activeDocIdRef.current = `${activeUser.uid}_${token}`;
         setSessionToken(token);
         setIsSharing(true);
 
@@ -185,15 +233,20 @@ export function ShareGpsDialog({
                 const lng = active?.lng ?? 106.8272;
                 const speedKmh = active?.speedKmh ?? 85;
                 const heading = active?.bearingDeg ?? 90;
-                await postGpsPing(token, selectedTrain, {
-                    lat: Number(lat.toFixed(5)),
-                    lng: Number(lng.toFixed(5)),
-                    speedKmh,
-                    heading,
-                    accuracyM: 8,
-                });
+                await postGpsPing(
+                    token,
+                    selectedTrain,
+                    {
+                        lat: Number(lat.toFixed(5)),
+                        lng: Number(lng.toFixed(5)),
+                        speedKmh,
+                        heading,
+                        accuracyM: 8,
+                    },
+                    activeUser,
+                );
             } else if (latestCoordsRef.current) {
-                await postGpsPing(token, selectedTrain, latestCoordsRef.current);
+                await postGpsPing(token, selectedTrain, latestCoordsRef.current, activeUser);
             }
         };
 
@@ -212,6 +265,7 @@ export function ShareGpsDialog({
             );
             setIsSharing(false);
             setSessionToken(null);
+            activeDocIdRef.current = null;
             return;
         }
 
@@ -233,7 +287,7 @@ export function ShareGpsDialog({
                 latestCoordsRef.current = coords;
                 if (!sentFirst) {
                     sentFirst = true;
-                    void postGpsPing(token, selectedTrain, coords);
+                    void postGpsPing(token, selectedTrain, coords, activeUser);
                 }
             },
             (err) => {
@@ -251,12 +305,7 @@ export function ShareGpsDialog({
 
     useEffect(() => {
         return () => {
-            if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
-                navigator.geolocation.clearWatch(watchIdRef.current);
-            }
-            if (intervalIdRef.current !== null) {
-                window.clearInterval(intervalIdRef.current);
-            }
+            clearWatchAndTimer();
         };
     }, []);
 
@@ -278,12 +327,45 @@ export function ShareGpsDialog({
                 </DialogHeader>
 
                 <div className="space-y-4">
+                    {!user && (
+                        <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-muted-foreground">
+                                    Siaran Live GPS memerlukan akun Google untuk verifikasi pelapor.
+                                </span>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="xs"
+                                    disabled={signingIn}
+                                    onClick={() => void signIn()}
+                                    className="shrink-0 gap-1 border-primary/40 text-primary hover:bg-primary/15"
+                                >
+                                    <LogIn className="size-3" aria-hidden="true" />
+                                    <span>{signingIn ? 'Masuk...' : 'Masuk Google'}</span>
+                                </Button>
+                            </div>
+                            {needsExternalBrowser && (
+                                <a
+                                    href={standaloneSignInUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-semibold text-amber-300 underline hover:text-amber-200"
+                                >
+                                    <span>Open in Browser to Sign In</span>
+                                    <ExternalLink className="size-3" aria-hidden="true" />
+                                </a>
+                            )}
+                        </div>
+                    )}
+
                     <div className="space-y-1.5">
                         <Label htmlFor="gps-reporter-name">Nama Pelapor / Railfan</Label>
                         <Input
                             id="gps-reporter-name"
                             value={reporterName}
                             onChange={(e) => setReporterName(e.target.value)}
+                            maxLength={60}
                             disabled={isSharing}
                             placeholder="Mis. Railfan Daop 1"
                         />
@@ -319,7 +401,7 @@ export function ShareGpsDialog({
                                             <button
                                                 type="button"
                                                 onClick={() => setSelectedTrainId(t.id)}
-                                                className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-accent cursor-pointer"
+                                                className="flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-accent"
                                             >
                                                 <span className="font-medium">
                                                     <span className="font-mono font-bold text-primary">
@@ -338,11 +420,11 @@ export function ShareGpsDialog({
 
                     <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2.5">
                         <div>
-                            <Label htmlFor="gps-simulate-switch" className="text-xs font-medium cursor-pointer">
+                            <Label htmlFor="gps-simulate-switch" className="cursor-pointer text-xs font-medium">
                                 Simulasi GPS On-Board (Mode Demo)
                             </Label>
                             <p className="text-[11px] text-muted-foreground">
-                                Uji siaran live ke server dari desktop tanpa GPS perangkat.
+                                Uji siaran langsung dari desktop tanpa GPS perangkat.
                             </p>
                         </div>
                         <Switch
@@ -368,12 +450,23 @@ export function ShareGpsDialog({
                         </div>
                     )}
 
-                    {errorMessage && (
+                    {(errorMessage || authError) && (
                         <div
                             role="alert"
-                            className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+                            className="space-y-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300"
                         >
-                            {errorMessage}
+                            <p>{errorMessage || authError}</p>
+                            {!user && needsExternalBrowser && (
+                                <a
+                                    href={standaloneSignInUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-semibold text-amber-200 underline hover:text-amber-100"
+                                >
+                                    <span>Open in Browser to Sign In</span>
+                                    <ExternalLink className="size-3" aria-hidden="true" />
+                                </a>
+                            )}
                         </div>
                     )}
                 </div>
@@ -387,11 +480,11 @@ export function ShareGpsDialog({
                     ) : (
                         <Button
                             onClick={() => void startSharing()}
-                            disabled={!selectedTrain}
+                            disabled={!selectedTrain || signingIn}
                             className="w-full gap-1.5 bg-emerald-600 text-white hover:bg-emerald-500"
                         >
                             <LocateFixed className="size-4" aria-hidden="true" />
-                            <span>Mulai Siarkan Live GPS</span>
+                            <span>{signingIn ? 'Masuk dengan Google...' : 'Mulai Berbagi GPS'}</span>
                         </Button>
                     )}
                     {isSharing && (
