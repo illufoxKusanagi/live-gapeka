@@ -1,0 +1,179 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// 1. Collection live_gps_sessions (ID: {uid}_{session_token}) ->
+//    fields: ownerId (string, required, immutable, 1..128), session_token (string, required, immutable, 1..128, ^[a-zA-Z0-9_-]+$),
+//    train_id (string, required, 1..128), ka_number (string, required, 1..48), train_name (string, required, 1..120),
+//    reporter_name (string, required, 1..60, no '@'), lat (number, required, -11..6), lng (number, required, 95..141),
+//    speed_kmh (number, required, 0..420), heading (number, required, 0..360), accuracy_m (number, required, 0..5000),
+//    expires_at (timestamp, required, updated_at < expires_at <= updated_at + 10m),
+//    created_at (timestamp, required, immutable), updated_at (timestamp, required, >= created_at).
+// 2. Collection spotting_reports (ID: auto-generated) ->
+//    fields: ownerId (string, required, immutable, 1..128), train_id (string, required, 1..128),
+//    ka_number (string, required, 1..48), train_name (string, required, 1..120),
+//    station_code (string, required, 1..32, ^[A-Z0-9_-]+$), station_name (string, required, 1..120),
+//    locomotive (string, required, 0..64), consist_notes (string, required, 0..200),
+//    delay_minutes (int, required, -60..720), status (string, required, enum),
+//    notes (string, required, 0..500), reporter_name (string, required, 1..60, no '@'),
+//    created_at (timestamp, required, immutable).
+//
+// Access Matrix:
+// - live_gps_sessions:
+//     get/list: any signed-in user (community real-time transit telemetry, no PII)
+//     create: signed-in owner (ownerId == request.auth.uid, sessionId == uid + '_' + session_token)
+//     update: signed-in owner (resource.data.ownerId == request.auth.uid; mutable telemetry fields only; ownerId/session_token/created_at immutable)
+//     delete: signed-in owner (resource.data.ownerId == request.auth.uid)
+// - spotting_reports:
+//     get/list: any signed-in user (community railfan sightings, no PII)
+//     create: signed-in owner (ownerId == request.auth.uid)
+//     update: denied (append-only sightings)
+//     delete: signed-in owner (resource.data.ownerId == request.auth.uid)
+// - all other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isSafePublicNickname(val) {
+      return isNonEmptyString(val, 60) && !val.matches('.*@.*');
+    }
+
+    function isValidLiveGpsSession(data) {
+      let allowed = [
+        'ownerId',
+        'session_token',
+        'train_id',
+        'ka_number',
+        'train_name',
+        'reporter_name',
+        'lat',
+        'lng',
+        'speed_kmh',
+        'heading',
+        'accuracy_m',
+        'expires_at',
+        'created_at',
+        'updated_at'
+      ];
+      return hasRequiredFields(data, allowed)
+        && hasOnlyAllowedFields(data, allowed)
+        && isNonEmptyString(data.ownerId, 128)
+        && isNonEmptyString(data.session_token, 128)
+        && data.session_token.matches('^[a-zA-Z0-9_-]+$')
+        && isNonEmptyString(data.train_id, 128)
+        && isNonEmptyString(data.ka_number, 48)
+        && isNonEmptyString(data.train_name, 120)
+        && isSafePublicNickname(data.reporter_name)
+        && data.lat is number && data.lat >= -11 && data.lat <= 6
+        && data.lng is number && data.lng >= 95 && data.lng <= 141
+        && data.speed_kmh is number && data.speed_kmh >= 0 && data.speed_kmh <= 420
+        && data.heading is number && data.heading >= 0 && data.heading <= 360
+        && data.accuracy_m is number && data.accuracy_m >= 0 && data.accuracy_m <= 5000
+        && data.created_at is timestamp
+        && data.updated_at is timestamp
+        && data.expires_at is timestamp
+        && data.updated_at >= data.created_at
+        && data.expires_at > data.updated_at
+        && data.expires_at <= data.updated_at + duration.value(10, 'm');
+    }
+
+    function isValidSpottingReport(data) {
+      let allowed = [
+        'ownerId',
+        'train_id',
+        'ka_number',
+        'train_name',
+        'station_code',
+        'station_name',
+        'locomotive',
+        'consist_notes',
+        'delay_minutes',
+        'status',
+        'notes',
+        'reporter_name',
+        'created_at'
+      ];
+      return hasRequiredFields(data, allowed)
+        && hasOnlyAllowedFields(data, allowed)
+        && isNonEmptyString(data.ownerId, 128)
+        && isNonEmptyString(data.train_id, 128)
+        && isNonEmptyString(data.ka_number, 48)
+        && isNonEmptyString(data.train_name, 120)
+        && isNonEmptyString(data.station_code, 32)
+        && data.station_code.matches('^[A-Z0-9_-]+$')
+        && isNonEmptyString(data.station_name, 120)
+        && isOptionalString(data.locomotive, 64)
+        && isOptionalString(data.consist_notes, 200)
+        && data.delay_minutes is int && data.delay_minutes >= -60 && data.delay_minutes <= 720
+        && data.status is string
+        && data.status in ['on_time', 'delayed', 'early', 'passing', 'dwelling', 'cancelled']
+        && isOptionalString(data.notes, 500)
+        && isSafePublicNickname(data.reporter_name)
+        && data.created_at is timestamp;
+    }
+
+    match /live_gps_sessions/{sessionId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidLiveGpsSession(request.resource.data)
+        && sessionId == request.auth.uid + '_' + request.resource.data.session_token;
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && sessionId == request.auth.uid + '_' + resource.data.session_token
+        && areImmutableFieldsUnchanged(['ownerId', 'session_token', 'created_at'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'train_id',
+          'ka_number',
+          'train_name',
+          'reporter_name',
+          'lat',
+          'lng',
+          'speed_kmh',
+          'heading',
+          'accuracy_m',
+          'expires_at',
+          'updated_at'
+        ])
+        && isValidLiveGpsSession(request.resource.data);
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /spotting_reports/{reportId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidSpottingReport(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

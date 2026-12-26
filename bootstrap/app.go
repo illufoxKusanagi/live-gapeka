@@ -1,15 +1,15 @@
 package bootstrap
 
 import (
-	"net/url"
-	"strconv"
+	"crypto/rand"
+	"encoding/base64"
 
 	laravel "go.laravel.com"
-	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -18,7 +18,6 @@ import (
 	"app/database/seeders"
 	"app/jobs"
 	"app/listeners"
-	"app/models"
 	"app/resources"
 	"app/routes"
 	"app/services"
@@ -26,6 +25,7 @@ import (
 
 func Options() laravel.Options {
 	return laravel.Options{
+		Configure: configure,
 		Routes: laravel.Routes{
 			Web:      routes.Web,
 			API:      routes.API,
@@ -33,7 +33,11 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			m.Web.Append(auth.Session[models.User]{})
+			m.Proxies = []string{"*"}
+
+			m.Replace(middleware.TrustHosts{
+				Hosts: []string{"*.run.app", "*.cloud.run", "localhost", "127.0.0.1"},
+			})
 
 			m.Web.Append(inertia.Middleware{
 				Share:     share,
@@ -56,34 +60,38 @@ func Options() laravel.Options {
 	}
 }
 
-func share(r *web.Request) (inertia.Props, error) {
-	cfg := config.From(r)
-	reverbCfg := cfg.Broadcasting.Connections["reverb"]
+func configure(cfg *config.Config, env *config.Env) {
+	if env.String("APP_NAME") == "" {
+		cfg.App.Name = "Live GAPEKA 2026"
+	}
 
-	reverbHost := "localhost"
-	reverbPort := 8080
-	reverbScheme := "http"
-	if parsed, err := url.Parse(reverbCfg.URL); err == nil {
-		if parsed.Scheme != "" {
-			reverbScheme = parsed.Scheme
+	if env.String("K_SERVICE") != "" {
+		cfg.Server.Host = "0.0.0.0"
+		if port := env.Int("PORT"); port > 0 {
+			cfg.Server.Port = port
+		} else {
+			cfg.Server.Port = 8080
 		}
-		if h := parsed.Hostname(); h != "" {
-			reverbHost = h
-		}
-		if p, err := strconv.Atoi(parsed.Port()); err == nil && p > 0 {
-			reverbPort = p
+		cfg.Session.Driver = "cookie"
+		cfg.Cache.Store = "memory"
+		cfg.Queue.Default = "sync"
+	} else if _, ok := env.Lookup("SERVER_PORT"); !ok {
+		if port := env.Int("PORT"); port > 0 {
+			cfg.Server.Port = port
 		}
 	}
 
+	if cfg.App.Key == "" {
+		key := make([]byte, 32)
+		if _, err := rand.Read(key); err == nil {
+			cfg.App.Key = "base64:" + base64.StdEncoding.EncodeToString(key)
+		}
+	}
+}
+
+func share(r *web.Request) (inertia.Props, error) {
 	return inertia.Props{
-		"name":   cfg.App.Name,
+		"name":   config.From(r).App.Name,
 		"status": r.Session().Get("status"),
-		"reverb": map[string]any{
-			"enabled": reverbCfg.Key != "",
-			"key":     reverbCfg.Key,
-			"host":    reverbHost,
-			"port":    reverbPort,
-			"scheme":  reverbScheme,
-		},
 	}, nil
 }

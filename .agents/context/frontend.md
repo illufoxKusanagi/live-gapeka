@@ -2,11 +2,12 @@
 
 ## Tech & Tooling
 - Entrypoint: `resources/js/app.tsx`, stylesheet: `resources/css/app.css` (Tailwind CSS v4 `@import 'tailwindcss';` + `@theme` design tokens, dark-first with Light toggle), Vite Plus (`vite.config.ts`, alias `@` → `resources/js`).
-- Reverb WebSockets: `@laravel/echo-react` + `laravel-echo` + `pusher-js` configured in `app.tsx` (`broadcaster: 'reverb', namespace: false`, guarded cleanly if `VITE_REVERB_APP_KEY` is empty or Reverb is offline).
+- Realtime & Auth: Firebase Web SDK (`firebase/app`, `firebase/auth`, `firebase/firestore`) initialized from `firebase-applet-config.json` (`live-gapeka-db`), with auth-gated `onSnapshot` subscriptions (`lib/firebase.ts`, `lib/firestore-radar.ts`, `components/radar/FirebaseAuthContext.tsx`).
 - Map: `maplibre-gl` v6 (`import 'maplibre-gl/dist/maplibre-gl.css'`). **CRITICAL (MapLibre v6 + Vite):** Always call `setWorkerUrl(maplibreWorkerUrl)` with `import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'` before creating any `Map` instance, otherwise GeoJSON/vector sources fail to load.
 
 ## Directory Structure (`resources/js/`)
-- `types/gapeka.ts`: Shared TS interfaces (`Station`, `TrainStop`, `TrainSchedule`, `TrainCategory`, `ActiveTrainState`, `LiveGPSSession`, `SpottingReport`, `DatasetMeta`, `RailSpinesMap`).
+- `types/gapeka.ts`: Shared TS interfaces (`Station`, `TrainStop`, `TrainSchedule`, `TrainCategory`, `ActiveTrainState`, `LiveGPSSession`, `SpottingReport`, `DatasetMeta`, `RailSpinesMap`, `RealtimeSyncStatus`).
+- `lib/firebase.ts`, `lib/firestore-radar.ts`: Firebase initialization, `handleFirestoreError`, popup-only Google Sign-In with `127.0.0.1` -> `localhost` guard & embedded preview fallback, and Firestore CRUD / `onSnapshot` subscriptions.
 - `lib/utils.ts`: `cn(...inputs)` helper (`clsx` + `tailwind-merge`), WIB/WITA timezone formatting helpers (`Intl.DateTimeFormat` with `timeZone: 'Asia/Jakarta'`), `formatShortStationCode`, `formatTrainRelation`.
 - `lib/simulation/engine.ts`: Pure 60 FPS train positioning & schedule engine:
   - `getWibMinutesNow()` (live `Asia/Jakarta` UTC+7 minutes + fractional seconds)

@@ -1,5 +1,6 @@
 /app
 /app.exe
+/server
 /bootstrap/ssr
 /node_modules
 /public/build

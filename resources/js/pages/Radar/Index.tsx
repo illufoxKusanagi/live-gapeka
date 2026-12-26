@@ -3,6 +3,7 @@ import { Head, usePage } from '@inertiajs/react';
 import type { FeatureCollection } from 'geojson';
 import { TrainFront } from 'lucide-react';
 import { type FlyToTarget, RailMap, type SelectedRouteData } from '@/components/map/RailMap';
+import { FirebaseAuthProvider, useFirebaseAuth } from '@/components/radar/FirebaseAuthContext';
 import { RadarHud } from '@/components/radar/RadarHud';
 import { SearchCommandDialog } from '@/components/radar/SearchCommandDialog';
 import { ShareGpsDialog } from '@/components/radar/ShareGpsDialog';
@@ -11,7 +12,7 @@ import { StationBoard } from '@/components/radar/StationBoard';
 import { type SimulationSpeed, TimeController } from '@/components/radar/TimeController';
 import { TrainInspector } from '@/components/radar/TrainInspector';
 import { loadFullGapekaDataset } from '@/lib/data-loader';
-import { type RealtimeStatus, subscribeRadarRealtime } from '@/lib/echo';
+import { subscribeLiveGpsSessions, subscribeSpottingReports } from '@/lib/firestore-radar';
 import { computeActiveTrains, getTrainFullRouteCoords, getWibMinutesNow } from '@/lib/simulation/engine';
 import { CATEGORY_META, CATEGORY_ORDER, REGION_PRESETS } from '@/lib/utils';
 import type {
@@ -21,6 +22,7 @@ import type {
     RadarPageProps,
     RailOverlayLayer,
     RailSpinesMap,
+    RealtimeSyncStatus,
     RegionKey,
     SpottingReport,
     Station,
@@ -28,9 +30,10 @@ import type {
     TrainSchedule,
 } from '@/types/gapeka';
 
-export default function RadarIndex() {
+function RadarIndexContent() {
     const pageProps = usePage<RadarPageProps>().props;
-    const { meta, initialLiveGps, initialSpottingReports, focusTrainId, focusStationCode, reverb } = pageProps;
+    const { meta, focusTrainId, focusStationCode } = pageProps;
+    const { user, authReady } = useFirebaseAuth();
 
     // Static dataset state
     const [loadingData, setLoadingData] = useState(true);
@@ -41,10 +44,10 @@ export default function RadarIndex() {
     const [trains, setTrains] = useState<TrainSchedule[]>([]);
     const [trainsById, setTrainsById] = useState<Map<string, TrainSchedule>>(() => new Map());
 
-    // Live crowdsourcing state
-    const [liveGpsSessions, setLiveGpsSessions] = useState<LiveGPSSession[]>(initialLiveGps);
-    const [spottingReports, setSpottingReports] = useState<SpottingReport[]>(initialSpottingReports);
-    const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>('offline');
+    // Live crowdsourcing state (auth-gated)
+    const [liveGpsSessions, setLiveGpsSessions] = useState<LiveGPSSession[]>([]);
+    const [spottingReports, setSpottingReports] = useState<SpottingReport[]>([]);
+    const [realtimeStatus, setRealtimeStatus] = useState<RealtimeSyncStatus>('standby');
 
     // Simulation clock state
     const [simMinutes, setSimMinutes] = useState<number>(() => getWibMinutesNow());
@@ -145,28 +148,56 @@ export default function RadarIndex() {
         }
     }, [loadingData, focusTrainId, focusStationCode, trainsById, stationsMap]);
 
-    // Subscribe to Reverb WebSockets
+    // Auth-gated live crowdsourcing listeners
     useEffect(() => {
-        const unsubscribe = subscribeRadarRealtime(reverb, {
-            onStatusChange: setRealtimeStatus,
-            onGpsUpdated: (session) => {
-                setLiveGpsSessions((prev) => {
-                    const filtered = prev.filter((s) => s.session_token !== session.session_token);
-                    return [session, ...filtered];
-                });
+        if (!authReady || !user) {
+            setLiveGpsSessions([]);
+            setSpottingReports([]);
+            setRealtimeStatus('standby');
+            return;
+        }
+
+        setRealtimeStatus('connecting');
+
+        const unsubGps = subscribeLiveGpsSessions(
+            (sessions) => {
+                setLiveGpsSessions(sessions);
+                setRealtimeStatus('live');
             },
-            onGpsStopped: ({ session_token }) => {
-                setLiveGpsSessions((prev) => prev.filter((s) => s.session_token !== session_token));
+            () => {
+                setRealtimeStatus('standby');
             },
-            onSpottingReported: (report) => {
-                setSpottingReports((prev) => {
-                    if (prev.some((r) => r.id === report.id)) return prev;
-                    return [report, ...prev].slice(0, 100);
-                });
+        );
+
+        const unsubSpotting = subscribeSpottingReports(
+            { max: 50 },
+            (reports) => {
+                setSpottingReports(reports);
+                setRealtimeStatus('live');
             },
-        });
-        return unsubscribe;
-    }, [reverb]);
+            () => {
+                setRealtimeStatus('standby');
+            },
+        );
+
+        return () => {
+            unsubGps();
+            unsubSpotting();
+        };
+    }, [authReady, user]);
+
+    // Periodic cleanup for locally expired Live GPS sessions
+    useEffect(() => {
+        if (liveGpsSessions.length === 0) return;
+        const timer = window.setInterval(() => {
+            const nowMs = Date.now();
+            setLiveGpsSessions((prev) => {
+                const next = prev.filter((s) => new Date(s.expires_at).getTime() > nowMs);
+                return next.length === prev.length ? prev : next;
+            });
+        }, 15000);
+        return () => window.clearInterval(timer);
+    }, [liveGpsSessions.length]);
 
     // Keyboard shortcut Cmd/Ctrl + K or '/'
     useEffect(() => {
@@ -560,5 +591,13 @@ export default function RadarIndex() {
                 }}
             />
         </div>
+    );
+}
+
+export default function RadarIndex() {
+    return (
+        <FirebaseAuthProvider>
+            <RadarIndexContent />
+        </FirebaseAuthProvider>
     );
 }
