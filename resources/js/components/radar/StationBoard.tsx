@@ -46,7 +46,11 @@ export function StationBoard({ open, station, trains, simMinutes, onOpenChange, 
 
     return (
         <Sheet modal={false} open={open} onOpenChange={onOpenChange}>
-            <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+            <SheetContent
+                side="right"
+                onInteractOutside={(e) => e.preventDefault()}
+                className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+            >
                 <SheetHeader className="border-b px-4 py-4 pr-10">
                     <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant="secondary" className="font-mono">

@@ -342,6 +342,7 @@ export default function RadarIndex() {
                     selectedRoute={selectedRoute}
                     followTrain={followTrain}
                     flyToTarget={flyToTarget}
+                    hasRightPanelOpen={Boolean(selectedTrain || selectedStation)}
                     onSelectTrain={handleSelectTrain}
                     onSelectStation={handleSelectStation}
                 />

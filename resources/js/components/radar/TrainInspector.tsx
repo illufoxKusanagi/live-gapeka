@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Crosshair } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,8 +8,10 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { CATEGORY_META, formatMinutesHHMM, formatShortStationCode, formatTrainRelation } from '@/lib/gapeka-utils';
+import { resolveTrainConsist } from '@/lib/trainsets/catalog';
 import { cn } from '@/lib/utils';
 import type { ActiveTrainState, Station, TrainSchedule } from '@/types/gapeka';
+import { ConsistDiagram } from './ConsistDiagram';
 
 interface TrainInspectorProps {
     open: boolean;
@@ -35,8 +37,9 @@ export function TrainInspector({
     onSelectStation,
 }: TrainInspectorProps) {
     const [showPassThrough, setShowPassThrough] = useState(true);
+    const consist = useMemo(() => (train ? resolveTrainConsist(train) : null), [train]);
 
-    if (!train) return null;
+    if (!train || !consist) return null;
 
     const catMeta = CATEGORY_META[train.category] ?? CATEGORY_META.intercity;
     const effectiveT = activeState?.effectiveSimMinutes ?? simMinutes;
@@ -53,7 +56,11 @@ export function TrainInspector({
 
     return (
         <Sheet modal={false} open={open} onOpenChange={onOpenChange}>
-            <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+            <SheetContent
+                side="right"
+                onInteractOutside={(e) => e.preventDefault()}
+                className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+            >
                 <SheetHeader className="border-b px-4 py-4 pr-10">
                     <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant="secondary" className="font-mono">
@@ -77,6 +84,23 @@ export function TrainInspector({
                         {train.serviceClass || train.corridor}
                     </SheetDescription>
                 </SheetHeader>
+
+                {/* Rolling Stock & 1:1 Consist Diagram */}
+                <div className="space-y-2 border-b px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-muted-foreground">Rangkaian</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="secondary">{consist.rollingStock}</Badge>
+                            <Badge variant="outline" className="font-mono">
+                                {consist.formationShort}
+                            </Badge>
+                        </div>
+                    </div>
+                    <ConsistDiagram consist={consist} trainName={train.name} />
+                    <p className="text-[11px] text-muted-foreground">
+                        {consist.formationDetail} · Formasi standar GAPEKA 2026
+                    </p>
+                </div>
 
                 {/* Telemetry & Actions */}
                 <div className="space-y-3 border-b px-4 py-3">

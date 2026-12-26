@@ -11,9 +11,27 @@ import {
     setWorkerUrl,
 } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import { resolveTrainConsist } from '@/lib/trainsets/catalog';
+import { ensureTrainSprite, registerAllTrainSprites } from '@/lib/trainsets/svg-sprites';
+import { cn } from '@/lib/utils';
 import type { ActiveTrainState, BasemapStyle, RailOverlayLayer, Station } from '@/types/gapeka';
 
 setWorkerUrl(maplibreWorkerUrl);
+
+function escapeHtml(value: unknown): string {
+    const raw =
+        typeof value === 'string'
+            ? value
+            : typeof value === 'number' || typeof value === 'boolean'
+              ? String(value)
+              : '';
+    return raw
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
 
 export interface FlyToTarget {
     center: [number, number];
@@ -38,6 +56,7 @@ interface RailMapProps {
     selectedRoute: SelectedRouteData | null;
     followTrain: boolean;
     flyToTarget: FlyToTarget | null;
+    hasRightPanelOpen?: boolean;
     onSelectTrain: (trainId: string) => void;
     onSelectStation: (stationCode: string) => void;
 }
@@ -57,28 +76,6 @@ const BASEMAP_URLS: Record<'dark' | 'darkRef' | 'satellite' | 'light' | 'lightRe
         'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
     ],
 };
-
-function createTrainArrowImageData(): ImageData | null {
-    if (typeof document === 'undefined') return null;
-    const size = 32;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    ctx.clearRect(0, 0, size, size);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(16, 4);
-    ctx.lineTo(26, 25);
-    ctx.lineTo(16, 20);
-    ctx.lineTo(6, 25);
-    ctx.closePath();
-    ctx.fill();
-
-    return ctx.getImageData(0, 0, size, size);
-}
 
 function buildStationsGeoJson(stations: Station[]): FeatureCollection<Point> {
     return {
@@ -117,27 +114,42 @@ function formatMapTrainLabel(category: ActiveTrainState['train']['category'], ka
     return `KA ${raw}`;
 }
 
-function buildTrainsGeoJson(trains: ActiveTrainState[]): FeatureCollection<Point> {
-    const features: Feature<Point>[] = trains.map((t) => ({
-        type: 'Feature',
-        geometry: {
-            type: 'Point',
-            coordinates: [t.lng, t.lat],
-        },
-        properties: {
-            id: t.train.id,
-            kaNumber: t.train.kaNumber,
-            shortLabel: formatMapTrainLabel(t.train.category, t.train.kaNumber),
-            name: t.train.name,
-            category: t.train.category,
-            color: t.train.lineColor || '#f97316',
-            bearing: t.bearingDeg,
-            speedKmh: t.speedKmh,
-            status: t.status,
-            currentStopCode: t.currentStopCode ?? '',
-            nextStopCode: t.nextCommercialStop?.code ?? '',
-        },
-    }));
+function buildTrainsGeoJson(trains: ActiveTrainState[], selectedTrainId: string | null): FeatureCollection<Point> {
+    const features: Feature<Point>[] = trains.map((t) => {
+        const consist = resolveTrainConsist(t.train);
+        const sortKey =
+            t.train.id === selectedTrainId
+                ? 100
+                : t.train.category === 'whoosh'
+                  ? 20
+                  : t.train.category === 'intercity' || t.train.category === 'freight'
+                    ? 10
+                    : 1;
+        return {
+            type: 'Feature',
+            geometry: {
+                type: 'Point',
+                coordinates: [t.lng, t.lat],
+            },
+            properties: {
+                id: t.train.id,
+                kaNumber: t.train.kaNumber,
+                shortLabel: formatMapTrainLabel(t.train.category, t.train.kaNumber),
+                name: t.train.name,
+                category: t.train.category,
+                color: t.train.lineColor || '#f97316',
+                bearing: t.bearingDeg,
+                speedKmh: t.speedKmh,
+                status: t.status,
+                currentStopCode: t.currentStopCode ?? '',
+                nextStopCode: t.nextCommercialStop?.code ?? '',
+                spriteId: consist.spriteId,
+                rollingStock: consist.rollingStock,
+                formationShort: consist.formationShort,
+                sortKey,
+            },
+        };
+    });
     return {
         type: 'FeatureCollection',
         features,
@@ -195,6 +207,7 @@ export function RailMap({
     selectedRoute,
     followTrain,
     flyToTarget,
+    hasRightPanelOpen = false,
     onSelectTrain,
     onSelectStation,
 }: RailMapProps) {
@@ -208,6 +221,7 @@ export function RailMap({
     const stationsRef = useRef(stations);
     const railNetworkRef = useRef(railNetwork);
     const activeTrainsRef = useRef(activeTrains);
+    const selectedTrainIdRef = useRef(selectedTrainId);
     const selectedRouteRef = useRef(selectedRoute);
     const basemapRef = useRef(basemap);
     const railOverlayRef = useRef(railOverlay);
@@ -217,6 +231,7 @@ export function RailMap({
     stationsRef.current = stations;
     railNetworkRef.current = railNetwork;
     activeTrainsRef.current = activeTrains;
+    selectedTrainIdRef.current = selectedTrainId;
     selectedRouteRef.current = selectedRoute;
     basemapRef.current = basemap;
     railOverlayRef.current = railOverlay;
@@ -321,14 +336,18 @@ export function RailMap({
         let initialized = false;
         let disposed = false;
 
-        const setupCustomLayers = () => {
+        const setupCustomLayers = async () => {
             if (initialized || disposed) return;
             initialized = true;
 
-            const arrowData = createTrainArrowImageData();
-            if (arrowData && !map.hasImage('train-arrow')) {
-                map.addImage('train-arrow', arrowData, { sdf: true });
-            }
+            map.on('styleimagemissing', (e) => {
+                if (!disposed && e.id) {
+                    void ensureTrainSprite(map, e.id);
+                }
+            });
+
+            await registerAllTrainSprites(map, () => disposed);
+            if (disposed) return;
 
             // National Rail Network GeoJSON
             map.addSource('rail-network-source', {
@@ -529,7 +548,7 @@ export function RailMap({
             // Live Trains GeoJSON Source & Layers
             map.addSource('trains-source', {
                 type: 'geojson',
-                data: buildTrainsGeoJson(activeTrainsRef.current),
+                data: buildTrainsGeoJson(activeTrainsRef.current, selectedTrainIdRef.current),
             });
 
             map.addLayer({
@@ -538,10 +557,10 @@ export function RailMap({
                 source: 'trains-source',
                 filter: ['==', ['get', 'status'], 'dwelling'],
                 paint: {
-                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 8.5, 10, 12, 14, 15],
-                    'circle-color': 'rgba(245, 158, 11, 0.16)',
+                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 8, 10, 11.5, 14, 15],
+                    'circle-color': 'rgba(245, 158, 11, 0.14)',
                     'circle-stroke-color': '#f59e0b',
-                    'circle-stroke-width': 2,
+                    'circle-stroke-width': 1.8,
                 },
             });
 
@@ -551,39 +570,40 @@ export function RailMap({
                 source: 'trains-source',
                 filter: ['==', ['get', 'id'], ''],
                 paint: {
-                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 12, 10, 16, 14, 20],
+                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 11.5, 10, 15.5, 14, 20],
                     'circle-color': 'rgba(255, 255, 255, 0.14)',
                     'circle-stroke-color': '#ffffff',
-                    'circle-stroke-width': 2.5,
+                    'circle-stroke-width': 2.2,
                 },
             });
 
             map.addLayer({
-                id: 'trains-circle',
-                type: 'circle',
-                source: 'trains-source',
-                paint: {
-                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 5.5, 9, 7.5, 13, 9.5],
-                    'circle-color': ['get', 'color'],
-                    'circle-stroke-color': '#090d16',
-                    'circle-stroke-width': 1.6,
-                },
-            });
-
-            map.addLayer({
-                id: 'trains-arrow',
+                id: 'trains-sprite',
                 type: 'symbol',
                 source: 'trains-source',
                 layout: {
-                    'icon-image': 'train-arrow',
-                    'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.32, 9, 0.42, 13, 0.52],
+                    'icon-image': ['get', 'spriteId'],
+                    'icon-size': [
+                        'interpolate',
+                        ['exponential', 1.5],
+                        ['zoom'],
+                        5.5,
+                        0.21,
+                        7.5,
+                        0.32,
+                        10,
+                        0.58,
+                        12.5,
+                        0.92,
+                        15,
+                        1.3,
+                    ],
                     'icon-rotate': ['get', 'bearing'],
                     'icon-rotation-alignment': 'map',
+                    'icon-pitch-alignment': 'map',
                     'icon-allow-overlap': true,
                     'icon-ignore-placement': true,
-                },
-                paint: {
-                    'icon-color': '#ffffff',
+                    'symbol-sort-key': ['get', 'sortKey'],
                 },
             });
 
@@ -595,7 +615,7 @@ export function RailMap({
                     'text-field': ['get', 'shortLabel'],
                     'text-font': ['Noto Sans Bold'],
                     'text-size': 10.5,
-                    'text-offset': [0, -1.55],
+                    'text-offset': [0, -1.95],
                     'text-anchor': 'bottom',
                     'text-optional': true,
                 },
@@ -603,12 +623,12 @@ export function RailMap({
                     'text-color': '#f8fafc',
                     'text-halo-color': '#090d16',
                     'text-halo-width': 1.8,
-                    'text-opacity': ['step', ['zoom'], 0, 8.5, 1],
+                    'text-opacity': ['step', ['zoom'], 0, 8.8, 1],
                 },
             });
 
             // Click handlers
-            map.on('click', 'trains-circle', (e: MapLayerMouseEvent) => {
+            map.on('click', 'trains-sprite', (e: MapLayerMouseEvent) => {
                 const feat = e.features?.[0];
                 const id = feat?.properties?.id;
                 if (typeof id === 'string' && id) {
@@ -633,27 +653,30 @@ export function RailMap({
             });
 
             // Hover handlers
-            map.on('mouseenter', 'trains-circle', (e: MapLayerMouseEvent) => {
+            map.on('mouseenter', 'trains-sprite', (e: MapLayerMouseEvent) => {
                 map.getCanvas().style.cursor = 'pointer';
                 const feat = e.features?.[0];
                 if (!feat || feat.geometry.type !== 'Point') return;
                 const props = feat.properties ?? {};
                 const coords = feat.geometry.coordinates as [number, number];
                 const statusText =
-                    props.status === 'dwelling' ? `Berhenti di ${props.currentStopCode}` : `${props.speedKmh} km/j`;
+                    props.status === 'dwelling'
+                        ? `Berhenti di ${escapeHtml(props.currentStopCode)}`
+                        : `${escapeHtml(props.speedKmh)} km/j`;
 
                 hoverPopup
                     .setLngLat(coords)
                     .setHTML(
                         `<div style="line-height:1.35">
-                            <div style="font-weight:600;font-size:12px">KA ${props.kaNumber} • ${props.name}</div>
-                            <div style="font-size:11px;opacity:0.78;margin-top:2px">${statusText}</div>
+                            <div style="font-weight:600;font-size:12px">${escapeHtml(props.shortLabel)} • ${escapeHtml(props.name)}</div>
+                            <div style="font-size:11px;opacity:0.86;margin-top:2px">${escapeHtml(props.rollingStock)} • ${escapeHtml(props.formationShort)}</div>
+                            <div style="font-size:11px;opacity:0.74;margin-top:2px">${statusText}</div>
                         </div>`,
                     )
                     .addTo(map);
             });
 
-            map.on('mouseleave', 'trains-circle', () => {
+            map.on('mouseleave', 'trains-sprite', () => {
                 map.getCanvas().style.cursor = '';
                 hoverPopup.remove();
             });
@@ -668,8 +691,8 @@ export function RailMap({
                     .setLngLat(coords)
                     .setHTML(
                         `<div style="line-height:1.35">
-                            <div style="font-weight:600;font-size:12px">${props.name} (${props.code})</div>
-                            <div style="font-size:11px;opacity:0.78">${props.daop || props.network || 'KAI'}</div>
+                            <div style="font-weight:600;font-size:12px">${escapeHtml(props.name)} (${escapeHtml(props.code)})</div>
+                            <div style="font-size:11px;opacity:0.78">${escapeHtml(props.daop || props.network || 'KAI')}</div>
                         </div>`,
                     )
                     .addTo(map);
@@ -689,9 +712,11 @@ export function RailMap({
             setMapReady(true);
         };
 
-        map.once('style.load', setupCustomLayers);
+        map.once('style.load', () => {
+            void setupCustomLayers();
+        });
         if (map.isStyleLoaded()) {
-            setupCustomLayers();
+            void setupCustomLayers();
         }
 
         mapRef.current = map;
@@ -800,7 +825,7 @@ export function RailMap({
         const map = mapRef.current;
         if (!map || !mapReady) return;
         const src = map.getSource('trains-source') as GeoJSONSource | undefined;
-        void src?.setData(buildTrainsGeoJson(activeTrains));
+        void src?.setData(buildTrainsGeoJson(activeTrains, selectedTrainId));
 
         if (followTrain && selectedTrainId && !userInteractingRef.current) {
             const target = activeTrains.find((t) => t.train.id === selectedTrainId);
@@ -852,7 +877,10 @@ export function RailMap({
     return (
         <div
             ref={containerRef}
-            className="relative h-full w-full bg-background"
+            className={cn(
+                'relative h-full w-full bg-background [&_.maplibregl-ctrl-bottom-right]:transition-[margin] [&_.maplibregl-ctrl-bottom-right]:duration-200',
+                hasRightPanelOpen && 'sm:[&_.maplibregl-ctrl-bottom-right]:mr-[400px]',
+            )}
             role="application"
             aria-label="Peta Radar Kereta Api Indonesia Live GAPEKA 2026"
         />
