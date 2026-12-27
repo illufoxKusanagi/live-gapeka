@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { formatMinutesHHMMSS, formatWibDateLabel } from '@/lib/gapeka-utils';
+import { cn } from '@/lib/utils';
 
 export type SimulationSpeed = 1 | 5 | 15 | 60;
 
@@ -14,6 +15,7 @@ interface TimeControllerProps {
     isLiveMode: boolean;
     isPlaying: boolean;
     speed: SimulationSpeed;
+    className?: string;
     onTogglePlay: () => void;
     onSpeedChange: (speed: SimulationSpeed) => void;
     onScrubMinutes: (minutes: number) => void;
@@ -25,6 +27,7 @@ export function TimeController({
     isLiveMode,
     isPlaying,
     speed,
+    className,
     onTogglePlay,
     onSpeedChange,
     onScrubMinutes,
@@ -37,7 +40,10 @@ export function TimeController({
     return (
         <aside
             aria-label="Pengontrol waktu simulasi WIB"
-            className="pointer-events-auto fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 z-20 flex items-center gap-2 rounded-lg border bg-background/95 px-2 py-1.5 shadow-sm"
+            className={cn(
+                'pointer-events-auto flex items-center gap-2 rounded-lg border bg-background/95 px-2 py-1.5 shadow-sm backdrop-blur-sm',
+                className,
+            )}
         >
             <Button
                 variant="ghost"

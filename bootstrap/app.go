@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"strings"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -86,6 +87,16 @@ func configure(cfg *config.Config, env *config.Env) {
 		if _, err := rand.Read(key); err == nil {
 			cfg.App.Key = "base64:" + base64.StdEncoding.EncodeToString(key)
 		}
+	}
+
+	if cfg.App.Env != config.Testing && strings.TrimSpace(cfg.Mail.Resend.Key) != "" && (cfg.Mail.Mailer == "" || cfg.Mail.Mailer == "log") {
+		cfg.Mail.Mailer = "resend"
+	}
+	if cfg.Mail.Mailer == "resend" && (cfg.Mail.FromAddress == "" || cfg.Mail.FromAddress == "hello@example.com") {
+		cfg.Mail.FromAddress = "onboarding@resend.dev"
+	}
+	if cfg.Mail.FromName == "" {
+		cfg.Mail.FromName = cfg.App.Name
 	}
 }
 

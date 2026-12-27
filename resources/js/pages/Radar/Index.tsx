@@ -6,6 +6,7 @@ import { type FlyToTarget, RailMap, type SelectedRouteData } from '@/components/
 import { RadarHud } from '@/components/radar/RadarHud';
 import { SearchCommandDialog } from '@/components/radar/SearchCommandDialog';
 import { StationBoard } from '@/components/radar/StationBoard';
+import { SuggestionDialog } from '@/components/radar/SuggestionDialog';
 import { type SimulationSpeed, TimeController } from '@/components/radar/TimeController';
 import { TrainInspector } from '@/components/radar/TrainInspector';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -386,16 +387,21 @@ export default function RadarIndex() {
                     onOpenSearch={() => setSearchOpen(true)}
                 />
 
-                <TimeController
-                    simMinutes={simMinutes}
-                    isLiveMode={isLiveMode}
-                    isPlaying={isPlaying}
-                    speed={speed}
-                    onTogglePlay={() => setIsPlaying((p) => !p)}
-                    onSpeedChange={handleSpeedChange}
-                    onScrubMinutes={handleScrubMinutes}
-                    onResetLive={handleResetLive}
-                />
+                <div className="pointer-events-none fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 z-20 flex flex-col items-start gap-2">
+                    <div className="pointer-events-auto">
+                        <SuggestionDialog />
+                    </div>
+                    <TimeController
+                        simMinutes={simMinutes}
+                        isLiveMode={isLiveMode}
+                        isPlaying={isPlaying}
+                        speed={speed}
+                        onTogglePlay={() => setIsPlaying((p) => !p)}
+                        onSpeedChange={handleSpeedChange}
+                        onScrubMinutes={handleScrubMinutes}
+                        onResetLive={handleResetLive}
+                    />
+                </div>
 
                 <TrainInspector
                     open={Boolean(selectedTrain)}

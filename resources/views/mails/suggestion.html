@@ -1,0 +1,22 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>Saran Baru — Live GAPEKA 2026</h1>
+<p>Pengguna mengirimkan saran melalui Kotak Saran Live GAPEKA 2026.</p>
+
+{{template "mail::table" (render "details" .)}}
+
+{{template "mail::panel" (render "body" .)}}
+{{end}}
+
+{{define "details"}}
+<table>
+<tr><th>Kategori</th><td>{{.CategoryLabel}}</td></tr>
+<tr><th>Pengirim</th><td>{{if .SenderName}}{{.SenderName}}{{else}}Anonim{{end}}</td></tr>
+{{if .ReplyEmail}}<tr><th>Email Balasan</th><td>{{.ReplyEmail}}</td></tr>{{end}}
+<tr><th>Waktu (WIB)</th><td>{{.SubmittedAtWIB}}</td></tr>
+{{if .PageURL}}<tr><th>Halaman</th><td>{{.PageURL}}</td></tr>{{end}}
+</table>
+{{end}}
+
+{{define "body"}}{{.Message}}{{end}}
