@@ -16,7 +16,7 @@
 - `lib/trainsets/articulation.ts`: Zoom-aware bogie-chord worm articulation (`>= z12.2`, `buildArticulatedTrainCarsGeoJson`), placing each unit along `StitchedTrainTrack` with `0.36 * lenKm` bogie-chord bearings and freight car caps (`8`/`12`/`18`).
 - `components/map/RailMap.tsx`: Keyless Esri Dark/Light/Satellite basemaps (`maxzoom: 15` over-zoom on gray canvas), OpenRailwayMap overlays, rail network corridors, selected route highlight, station pins, zoomed-out color-coded dot fallback (`trains-dot`, `< z12.85`), articulated per-car sprites (`trains-cars`, `>= z12.2`), Follow Mode (`panTo` guarded during zooms).
 - `components/radar/`:
-  - `RadarHud.tsx`: Single compact top bar (`Live GAPEKA 2026`, count badge, `⌘K` search button, multi-select `Filter` `DropdownMenu`, nested `Peta` `DropdownMenu` for Region/Basemap/ORM/Theme, `/schedules` link). Shifts clear of open right-hand `Sheet`.
+  - `RadarHud.tsx`: Responsive top bar (two-line mobile layout with 3-column action grid, single-row on `sm+`), count badge, `⌘K` search button, multi-select `Filter` `DropdownMenu`, `Peta` `Popover` + 4 `<Select>` controls for Region/Basemap/ORM/Theme (`collisionPadding={12}`), `/schedules` link. Shifts clear of open right-hand `Sheet`.
   - `TimeController.tsx`: Minimal bottom-left pill (`Play/Pause`, `HH:MM:SS WIB`, `Live` badge) + `Popover` containing `<Slider>` 24h scrubber and `<Select>` speed picker.
   - `SearchCommandDialog.tsx`: Real shadcn `<CommandDialog>` (`cmdk`).
   - `ConsistDiagram.tsx`: Horizontally scrollable top-down consist diagram rendering standalone `/images/train-units/*.svg` units rotated `+90deg` over track sleepers with bellows connectors and unit codes.
