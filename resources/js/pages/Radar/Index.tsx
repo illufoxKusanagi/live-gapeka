@@ -335,6 +335,8 @@ export default function RadarIndex() {
                     basemap={basemap}
                     railOverlay={railOverlay}
                     stations={stations}
+                    stationsMap={stationsMap}
+                    spines={spines}
                     railNetwork={railNetwork}
                     activeTrains={filteredActiveTrains}
                     selectedTrainId={selectedTrainId}

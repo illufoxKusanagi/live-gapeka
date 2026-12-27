@@ -10,14 +10,15 @@
 - `lib/utils.ts`: Pure shadcn `cn(...inputs)`.
 - `lib/gapeka-utils.ts`: WIB `Intl.DateTimeFormat` (`Asia/Jakarta`), `CATEGORY_META`, `CATEGORY_ORDER`, `REGION_PRESETS`, `formatShortStationCode`, `formatTrainRelation`.
 - `lib/data-loader.ts`: In-memory cached parallel loader for `/data/*.json` & `/data/rail-network.geojson`.
-- `lib/simulation/engine.ts`: Pure 60 FPS GAPEKA 2026 schedule engine (overnight wraparound, dwell stops `0 km/h`, sinusoidal accel/decel, `Ls` pass-through cruise, `COMMUTER:`/`MRT:`/`LRT:`/`WHOOSH:`/`KAI:` spine lookup, `getStationBoard` + `<= 3 min` Junction Meet detection).
-- `lib/trainsets/catalog.ts`: Indonesian rolling stock & stamformasi (SF) catalog and `resolveTrainConsist()` classifier for all 21 trainset sprite archetypes (`whoosh`, `intercity`, `local`, `commuter`, `mrt`, `lrt`, `airport`, `freight`).
-- `lib/trainsets/svg-sprites.ts`: Modular top-down overhead vector renderer (`renderUnitSvg`, `buildMapSpriteSvg`, `buildInspectorConsistSvg`) and 2× retina canvas rasterizer (`registerAllTrainSprites`, `ensureTrainSprite`) with namespaced `<defs>` IDs.
-- `components/map/RailMap.tsx`: Keyless Esri Dark/Light/Satellite basemaps, toggleable OpenRailwayMap overlays, rail network corridors, selected route highlight, station pins, 2× retina rotating top-down SVG trainset sprites (`trains-sprite`) + amber dwell rings, Follow Mode.
+- `lib/simulation/engine.ts`: Pure 60 FPS GAPEKA 2026 schedule engine (overnight wraparound, dwell stops `0 km/h`, sinusoidal accel/decel, `Ls` pass-through cruise, `COMMUTER:`/`MRT:`/`LRT:`/`WHOOSH:`/`KAI:` spine lookup, `getStitchedTrainTrack` + `sampleTrackAtDistanceKm` with terminal extrapolation, `getStationBoard` + `<= 3 min` Junction Meet detection).
+- `lib/trainsets/catalog.ts`: Indonesian rolling stock & stamformasi (SF) catalog, `resolveTrainConsist()`, and 51 canonical `CarUnitAssetId` specs (`UNIT_ASSET_SPECS`, `getUnitAssetId()`).
+- `lib/trainsets/unit-sprites.ts`: Loads standalone `public/images/train-units/<assetId>.svg` assets (generated via `scripts/build_train_unit_svgs.mjs`), rasterizes at `2×` oversample (`pixelRatio: 4`) for MapLibre (`unit:<assetId>`).
+- `lib/trainsets/articulation.ts`: Zoom-aware bogie-chord worm articulation (`>= z12.2`, `buildArticulatedTrainCarsGeoJson`), placing each unit along `StitchedTrainTrack` with `0.36 * lenKm` bogie-chord bearings and freight car caps (`8`/`12`/`18`).
+- `components/map/RailMap.tsx`: Keyless Esri Dark/Light/Satellite basemaps (`maxzoom: 15` over-zoom on gray canvas), OpenRailwayMap overlays, rail network corridors, selected route highlight, station pins, zoomed-out color-coded dot fallback (`trains-dot`, `< z12.85`), articulated per-car sprites (`trains-cars`, `>= z12.2`), Follow Mode (`panTo` guarded during zooms).
 - `components/radar/`:
   - `RadarHud.tsx`: Single compact top bar (`Live GAPEKA 2026`, count badge, `⌘K` search button, multi-select `Filter` `DropdownMenu`, nested `Peta` `DropdownMenu` for Region/Basemap/ORM/Theme, `/schedules` link). Shifts clear of open right-hand `Sheet`.
   - `TimeController.tsx`: Minimal bottom-left pill (`Play/Pause`, `HH:MM:SS WIB`, `Live` badge) + `Popover` containing `<Slider>` 24h scrubber and `<Select>` speed picker.
   - `SearchCommandDialog.tsx`: Real shadcn `<CommandDialog>` (`cmdk`).
-  - `ConsistDiagram.tsx`: Horizontally scrollable monochrome shadcn 1:1 top-down consist diagram (`<img src="data:image/svg+xml..." />`).
+  - `ConsistDiagram.tsx`: Horizontally scrollable top-down consist diagram rendering standalone `/images/train-units/*.svg` units rotated `+90deg` over track sleepers with bellows connectors and unit codes.
   - `TrainInspector.tsx` & `StationBoard.tsx`: Monochrome `<Sheet modal={false}>` inspectors (`<Progress>`, `<Switch>`, `<Select>`, plus `ConsistDiagram` in `TrainInspector`).
 - Pages: `pages/Radar/Index.tsx`, `pages/Schedules/Index.tsx` (dropdown filters + shadcn `<Table>`), `pages/Stations/Show.tsx` (`<Card>` summary + `<Select>` filters + shadcn `<Table>`).

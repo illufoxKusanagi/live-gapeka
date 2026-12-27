@@ -80,6 +80,7 @@ export interface ActiveTrainState {
     nextCommercialStop: TrainStop;
     etaNextStopMin: number;
     effectiveSimMinutes: number;
+    headDistanceKm: number;
 }
 
 export interface StationBoardEntry {

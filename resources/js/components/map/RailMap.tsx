@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import {
     AttributionControl,
@@ -11,10 +11,15 @@ import {
     setWorkerUrl,
 } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import {
+    buildArticulatedTrainCarsGeoJson,
+    CAR_ICON_SIZE_EXPRESSION,
+    formatMapTrainLabel,
+} from '@/lib/trainsets/articulation';
 import { resolveTrainConsist } from '@/lib/trainsets/catalog';
-import { ensureTrainSprite, registerAllTrainSprites } from '@/lib/trainsets/svg-sprites';
+import { ensureCarUnitSprite, registerAllCarUnitSprites } from '@/lib/trainsets/unit-sprites';
 import { cn } from '@/lib/utils';
-import type { ActiveTrainState, BasemapStyle, RailOverlayLayer, Station } from '@/types/gapeka';
+import type { ActiveTrainState, BasemapStyle, RailOverlayLayer, RailSpinesMap, Station } from '@/types/gapeka';
 
 setWorkerUrl(maplibreWorkerUrl);
 
@@ -49,6 +54,8 @@ interface RailMapProps {
     basemap: BasemapStyle;
     railOverlay: RailOverlayLayer;
     stations: Station[];
+    stationsMap: Map<string, Station>;
+    spines: RailSpinesMap;
     railNetwork: FeatureCollection | null;
     activeTrains: ActiveTrainState[];
     selectedTrainId: string | null;
@@ -97,23 +104,6 @@ function buildStationsGeoJson(stations: Station[]): FeatureCollection<Point> {
     };
 }
 
-function formatMapTrainLabel(category: ActiveTrainState['train']['category'], kaNumber: string): string {
-    const raw = kaNumber.trim();
-    if (/^(TR_|TRIP_)/i.test(raw)) {
-        const numMatch = raw.match(/(\d+)$/);
-        const num = numMatch ? numMatch[1].replace(/^0+(?=\d{2,})/, '') : raw.slice(-4);
-        if (category === 'mrt') return `MRT ${num}`;
-        if (category === 'lrt') return `LRT ${num}`;
-        if (category === 'whoosh') return `WHS ${num}`;
-        return num;
-    }
-    if (category === 'whoosh') return raw;
-    if (category === 'mrt') return raw.startsWith('MRT') ? raw : `MRT ${raw}`;
-    if (category === 'lrt') return raw.startsWith('LRT') ? raw : `LRT ${raw}`;
-    if (category === 'commuter') return raw.startsWith('KRL') ? raw : `KRL ${raw}`;
-    return `KA ${raw}`;
-}
-
 function buildTrainsGeoJson(trains: ActiveTrainState[], selectedTrainId: string | null): FeatureCollection<Point> {
     const features: Feature<Point>[] = trains.map((t) => {
         const consist = resolveTrainConsist(t.train);
@@ -143,7 +133,6 @@ function buildTrainsGeoJson(trains: ActiveTrainState[], selectedTrainId: string 
                 status: t.status,
                 currentStopCode: t.currentStopCode ?? '',
                 nextStopCode: t.nextCommercialStop?.code ?? '',
-                spriteId: consist.spriteId,
                 rollingStock: consist.rollingStock,
                 formationShort: consist.formationShort,
                 sortKey,
@@ -200,6 +189,8 @@ export function RailMap({
     basemap,
     railOverlay,
     stations,
+    stationsMap,
+    spines,
     railNetwork,
     activeTrains,
     selectedTrainId,
@@ -216,9 +207,12 @@ export function RailMap({
     const mapReadyRef = useRef(false);
     const [mapReady, setMapReady] = useState(false);
     const userInteractingRef = useRef(false);
+    const isZoomingRef = useRef(false);
     const onSelectTrainRef = useRef(onSelectTrain);
     const onSelectStationRef = useRef(onSelectStation);
     const stationsRef = useRef(stations);
+    const stationsMapRef = useRef(stationsMap);
+    const spinesRef = useRef(spines);
     const railNetworkRef = useRef(railNetwork);
     const activeTrainsRef = useRef(activeTrains);
     const selectedTrainIdRef = useRef(selectedTrainId);
@@ -229,12 +223,30 @@ export function RailMap({
     onSelectTrainRef.current = onSelectTrain;
     onSelectStationRef.current = onSelectStation;
     stationsRef.current = stations;
+    stationsMapRef.current = stationsMap;
+    spinesRef.current = spines;
     railNetworkRef.current = railNetwork;
     activeTrainsRef.current = activeTrains;
     selectedTrainIdRef.current = selectedTrainId;
     selectedRouteRef.current = selectedRoute;
     basemapRef.current = basemap;
     railOverlayRef.current = railOverlay;
+
+    const syncArticulatedCars = useCallback(() => {
+        const map = mapRef.current;
+        if (!map || !mapReadyRef.current) return;
+        const carsSrc = map.getSource('trains-cars-source') as GeoJSONSource | undefined;
+        if (!carsSrc) return;
+        void carsSrc.setData(
+            buildArticulatedTrainCarsGeoJson(
+                map,
+                activeTrainsRef.current,
+                spinesRef.current,
+                stationsMapRef.current,
+                selectedTrainIdRef.current,
+            ),
+        );
+    }, []);
 
     // Initialize MapLibre GL instance once
     useEffect(() => {
@@ -255,29 +267,34 @@ export function RailMap({
                         type: 'raster',
                         tiles: BASEMAP_URLS.dark,
                         tileSize: 256,
+                        maxzoom: 15,
                         attribution: '© Esri, HERE, Garmin, © OpenStreetMap',
                     },
                     'basemap-dark-ref': {
                         type: 'raster',
                         tiles: BASEMAP_URLS.darkRef,
                         tileSize: 256,
+                        maxzoom: 15,
                     },
                     'basemap-satellite': {
                         type: 'raster',
                         tiles: BASEMAP_URLS.satellite,
                         tileSize: 256,
+                        maxzoom: 17,
                         attribution: '© Esri World Imagery',
                     },
                     'basemap-light': {
                         type: 'raster',
                         tiles: BASEMAP_URLS.light,
                         tileSize: 256,
+                        maxzoom: 15,
                         attribution: '© Esri, HERE, Garmin, © OpenStreetMap',
                     },
                     'basemap-light-ref': {
                         type: 'raster',
                         tiles: BASEMAP_URLS.lightRef,
                         tileSize: 256,
+                        maxzoom: 15,
                     },
                 },
                 layers: [
@@ -332,6 +349,12 @@ export function RailMap({
         map.on('dragend', () => {
             userInteractingRef.current = false;
         });
+        map.on('zoomstart', () => {
+            isZoomingRef.current = true;
+        });
+        map.on('zoomend', () => {
+            isZoomingRef.current = false;
+        });
 
         let initialized = false;
         let disposed = false;
@@ -342,11 +365,11 @@ export function RailMap({
 
             map.on('styleimagemissing', (e) => {
                 if (!disposed && e.id) {
-                    void ensureTrainSprite(map, e.id);
+                    void ensureCarUnitSprite(map, e.id);
                 }
             });
 
-            await registerAllTrainSprites(map, () => disposed);
+            await registerAllCarUnitSprites(map, () => disposed);
             if (disposed) return;
 
             // National Rail Network GeoJSON
@@ -545,10 +568,15 @@ export function RailMap({
                 },
             });
 
-            // Live Trains GeoJSON Source & Layers
+            // Live Trains GeoJSON Sources & Layers
             map.addSource('trains-source', {
                 type: 'geojson',
                 data: buildTrainsGeoJson(activeTrainsRef.current, selectedTrainIdRef.current),
+            });
+
+            map.addSource('trains-cars-source', {
+                type: 'geojson',
+                data: { type: 'FeatureCollection', features: [] },
             });
 
             map.addLayer({
@@ -557,7 +585,7 @@ export function RailMap({
                 source: 'trains-source',
                 filter: ['==', ['get', 'status'], 'dwelling'],
                 paint: {
-                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 8, 10, 11.5, 14, 15],
+                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 8, 10, 11.5, 14, 14, 17, 17],
                     'circle-color': 'rgba(245, 158, 11, 0.14)',
                     'circle-stroke-color': '#f59e0b',
                     'circle-stroke-width': 1.8,
@@ -570,40 +598,47 @@ export function RailMap({
                 source: 'trains-source',
                 filter: ['==', ['get', 'id'], ''],
                 paint: {
-                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 11.5, 10, 15.5, 14, 20],
+                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 11.5, 10, 15.5, 14, 18.5, 17, 22],
                     'circle-color': 'rgba(255, 255, 255, 0.14)',
                     'circle-stroke-color': '#ffffff',
                     'circle-stroke-width': 2.2,
+                    'circle-opacity': ['interpolate', ['linear'], ['zoom'], 12.2, 1, 13.2, 0.35],
+                    'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 12.2, 1, 13.2, 0.65],
                 },
             });
 
             map.addLayer({
-                id: 'trains-sprite',
-                type: 'symbol',
+                id: 'trains-dot',
+                type: 'circle',
                 source: 'trains-source',
+                maxzoom: 13.0,
+                paint: {
+                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 4.5, 9, 6.2, 12.2, 7.2],
+                    'circle-color': ['get', 'color'],
+                    'circle-stroke-color': '#090d16',
+                    'circle-stroke-width': 1.4,
+                    'circle-opacity': ['interpolate', ['linear'], ['zoom'], 12.2, 1, 12.85, 0],
+                    'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 12.2, 1, 12.85, 0],
+                },
+            });
+
+            map.addLayer({
+                id: 'trains-cars',
+                type: 'symbol',
+                source: 'trains-cars-source',
+                minzoom: 12.2,
                 layout: {
-                    'icon-image': ['get', 'spriteId'],
-                    'icon-size': [
-                        'interpolate',
-                        ['exponential', 1.5],
-                        ['zoom'],
-                        5.5,
-                        0.21,
-                        7.5,
-                        0.32,
-                        10,
-                        0.58,
-                        12.5,
-                        0.92,
-                        15,
-                        1.3,
-                    ],
+                    'icon-image': ['get', 'iconId'],
+                    'icon-size': CAR_ICON_SIZE_EXPRESSION,
                     'icon-rotate': ['get', 'bearing'],
                     'icon-rotation-alignment': 'map',
                     'icon-pitch-alignment': 'map',
                     'icon-allow-overlap': true,
                     'icon-ignore-placement': true,
                     'symbol-sort-key': ['get', 'sortKey'],
+                },
+                paint: {
+                    'icon-opacity': ['interpolate', ['linear'], ['zoom'], 12.2, 0, 12.85, 1],
                 },
             });
 
@@ -615,7 +650,7 @@ export function RailMap({
                     'text-field': ['get', 'shortLabel'],
                     'text-font': ['Noto Sans Bold'],
                     'text-size': 10.5,
-                    'text-offset': [0, -1.95],
+                    'text-offset': [0, -1.65],
                     'text-anchor': 'bottom',
                     'text-optional': true,
                 },
@@ -623,16 +658,24 @@ export function RailMap({
                     'text-color': '#f8fafc',
                     'text-halo-color': '#090d16',
                     'text-halo-width': 1.8,
-                    'text-opacity': ['step', ['zoom'], 0, 8.8, 1],
+                    'text-opacity': ['step', ['zoom'], 0, 9.2, 1],
                 },
             });
 
             // Click handlers
-            map.on('click', 'trains-sprite', (e: MapLayerMouseEvent) => {
+            map.on('click', 'trains-dot', (e: MapLayerMouseEvent) => {
                 const feat = e.features?.[0];
                 const id = feat?.properties?.id;
                 if (typeof id === 'string' && id) {
                     onSelectTrainRef.current(id);
+                }
+            });
+
+            map.on('click', 'trains-cars', (e: MapLayerMouseEvent) => {
+                const feat = e.features?.[0];
+                const trainId = feat?.properties?.trainId;
+                if (typeof trainId === 'string' && trainId) {
+                    onSelectTrainRef.current(trainId);
                 }
             });
 
@@ -653,7 +696,7 @@ export function RailMap({
             });
 
             // Hover handlers
-            map.on('mouseenter', 'trains-sprite', (e: MapLayerMouseEvent) => {
+            map.on('mouseenter', 'trains-dot', (e: MapLayerMouseEvent) => {
                 map.getCanvas().style.cursor = 'pointer';
                 const feat = e.features?.[0];
                 if (!feat || feat.geometry.type !== 'Point') return;
@@ -676,7 +719,35 @@ export function RailMap({
                     .addTo(map);
             });
 
-            map.on('mouseleave', 'trains-sprite', () => {
+            map.on('mouseleave', 'trains-dot', () => {
+                map.getCanvas().style.cursor = '';
+                hoverPopup.remove();
+            });
+
+            map.on('mouseenter', 'trains-cars', (e: MapLayerMouseEvent) => {
+                map.getCanvas().style.cursor = 'pointer';
+                const feat = e.features?.[0];
+                if (!feat || feat.geometry.type !== 'Point') return;
+                const props = feat.properties ?? {};
+                const coords = feat.geometry.coordinates as [number, number];
+                const statusText =
+                    props.status === 'dwelling'
+                        ? `Berhenti di ${escapeHtml(props.currentStopCode)}`
+                        : `${escapeHtml(props.speedKmh)} km/j`;
+
+                hoverPopup
+                    .setLngLat(coords)
+                    .setHTML(
+                        `<div style="line-height:1.35">
+                            <div style="font-weight:600;font-size:12px">${escapeHtml(props.shortLabel)} • ${escapeHtml(props.name)}</div>
+                            <div style="font-size:11px;opacity:0.9;margin-top:2px">${escapeHtml(props.unitCode)} — ${escapeHtml(props.unitLabel)}</div>
+                            <div style="font-size:11px;opacity:0.74;margin-top:2px">${escapeHtml(props.rollingStock)} • ${escapeHtml(props.formationShort)} • ${statusText}</div>
+                        </div>`,
+                    )
+                    .addTo(map);
+            });
+
+            map.on('mouseleave', 'trains-cars', () => {
                 map.getCanvas().style.cursor = '';
                 hoverPopup.remove();
             });
@@ -708,7 +779,12 @@ export function RailMap({
             map.on('mouseenter', 'stations-minor-circle', handleStationEnter);
             map.on('mouseleave', 'stations-minor-circle', handleStationLeave);
 
+            map.on('zoom', syncArticulatedCars);
+            map.on('move', syncArticulatedCars);
+            map.on('moveend', syncArticulatedCars);
+
             mapReadyRef.current = true;
+            syncArticulatedCars();
             setMapReady(true);
         };
 
@@ -729,7 +805,7 @@ export function RailMap({
             map.remove();
             mapRef.current = null;
         };
-    }, []);
+    }, [syncArticulatedCars]);
 
     // Basemap switching
     useEffect(() => {
@@ -826,18 +902,18 @@ export function RailMap({
         if (!map || !mapReady) return;
         const src = map.getSource('trains-source') as GeoJSONSource | undefined;
         void src?.setData(buildTrainsGeoJson(activeTrains, selectedTrainId));
+        syncArticulatedCars();
 
-        if (followTrain && selectedTrainId && !userInteractingRef.current) {
+        if (followTrain && selectedTrainId && !userInteractingRef.current && !isZoomingRef.current) {
             const target = activeTrains.find((t) => t.train.id === selectedTrainId);
             if (target) {
-                map.easeTo({
-                    center: [target.lng, target.lat],
-                    duration: 280,
+                map.panTo([target.lng, target.lat], {
+                    duration: 200,
                     essential: true,
                 });
             }
         }
-    }, [activeTrains, followTrain, selectedTrainId, mapReady]);
+    }, [activeTrains, followTrain, selectedTrainId, spines, stationsMap, mapReady, syncArticulatedCars]);
 
     // Sync selected train & station ring filters
     useEffect(() => {

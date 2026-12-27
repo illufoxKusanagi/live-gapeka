@@ -192,6 +192,181 @@ function samplePolylineAtFraction(
     };
 }
 
+export interface StitchedTrainTrack {
+    coords: [number, number][];
+    cumDistKm: number[];
+    stopCumKm: number[];
+    totalKm: number;
+}
+
+const stitchedTrackCache = new WeakMap<TrainSchedule, StitchedTrainTrack>();
+
+export function getStitchedTrainTrack(
+    train: TrainSchedule,
+    spines: RailSpinesMap,
+    stationsMap: Map<string, Station>,
+): StitchedTrainTrack {
+    const cached = stitchedTrackCache.get(train);
+    if (cached) return cached;
+
+    const stops = train.stops;
+    if (!stops || stops.length < 2) {
+        const empty: StitchedTrainTrack = {
+            coords: [],
+            cumDistKm: [],
+            stopCumKm: stops ? stops.map(() => 0) : [],
+            totalKm: 0,
+        };
+        stitchedTrackCache.set(train, empty);
+        return empty;
+    }
+
+    const coords: [number, number][] = [];
+    const cumDistKm: number[] = [];
+    const stopCumKm: number[] = [0];
+    let totalKm = 0;
+
+    const appendVertex = (pt: [number, number]) => {
+        if (coords.length === 0) {
+            coords.push(pt);
+            cumDistKm.push(0);
+            return;
+        }
+        const prev = coords[coords.length - 1];
+        if (prev[0] === pt[0] && prev[1] === pt[1]) {
+            return;
+        }
+        totalKm += haversineKm(prev, pt);
+        coords.push(pt);
+        cumDistKm.push(totalKm);
+    };
+
+    for (let i = 0; i < stops.length - 1; i++) {
+        const seg = getSegmentPolyline(train.category, stops[i].code, stops[i + 1].code, spines, stationsMap);
+        for (let k = 0; k < seg.length; k++) {
+            appendVertex(seg[k]);
+        }
+        stopCumKm.push(totalKm);
+    }
+
+    const track: StitchedTrainTrack = {
+        coords,
+        cumDistKm,
+        stopCumKm,
+        totalKm,
+    };
+    stitchedTrackCache.set(train, track);
+    return track;
+}
+
+export function sampleTrackAtDistanceKm(
+    track: StitchedTrainTrack,
+    distKm: number,
+): { lng: number; lat: number; bearingDeg: number } {
+    const { coords, cumDistKm, totalKm } = track;
+    if (coords.length === 0) {
+        return { lng: 106.83, lat: -6.17, bearingDeg: 0 };
+    }
+    if (coords.length === 1) {
+        return { lng: coords[0][0], lat: coords[0][1], bearingDeg: 0 };
+    }
+
+    if (distKm < 0) {
+        let j = 1;
+        while (j < coords.length && haversineKm(coords[0], coords[j]) <= 1e-6) {
+            j++;
+        }
+        if (j >= coords.length) {
+            return { lng: coords[0][0], lat: coords[0][1], bearingDeg: 0 };
+        }
+        const bearingDeg = computeBearingDeg(coords[0], coords[j]);
+        const rad = bearingDeg * DEG_TO_RAD;
+        const backKm = -distKm;
+        const dxKm = -Math.sin(rad) * backKm;
+        const dyKm = -Math.cos(rad) * backKm;
+        const lat0 = coords[0][1];
+        const cosLat = Math.max(0.1, Math.cos(lat0 * DEG_TO_RAD));
+        return {
+            lng: coords[0][0] + dxKm / (111.32 * cosLat),
+            lat: lat0 + dyKm / 111.32,
+            bearingDeg,
+        };
+    }
+
+    if (distKm > totalKm) {
+        const lastIdx = coords.length - 1;
+        let k = lastIdx - 1;
+        while (k >= 0 && haversineKm(coords[k], coords[lastIdx]) <= 1e-6) {
+            k--;
+        }
+        if (k < 0) {
+            return { lng: coords[lastIdx][0], lat: coords[lastIdx][1], bearingDeg: 0 };
+        }
+        const bearingDeg = computeBearingDeg(coords[k], coords[lastIdx]);
+        const rad = bearingDeg * DEG_TO_RAD;
+        const overKm = distKm - totalKm;
+        const dxKm = Math.sin(rad) * overKm;
+        const dyKm = Math.cos(rad) * overKm;
+        const latLast = coords[lastIdx][1];
+        const cosLat = Math.max(0.1, Math.cos(latLast * DEG_TO_RAD));
+        return {
+            lng: coords[lastIdx][0] + dxKm / (111.32 * cosLat),
+            lat: latLast + dyKm / 111.32,
+            bearingDeg,
+        };
+    }
+
+    if (totalKm <= 1e-6) {
+        for (let j = 1; j < coords.length; j++) {
+            if (haversineKm(coords[0], coords[j]) > 1e-6) {
+                return {
+                    lng: coords[0][0],
+                    lat: coords[0][1],
+                    bearingDeg: computeBearingDeg(coords[0], coords[j]),
+                };
+            }
+        }
+        return { lng: coords[0][0], lat: coords[0][1], bearingDeg: 0 };
+    }
+
+    let lo = 0;
+    let hi = cumDistKm.length - 1;
+    while (lo < hi - 1) {
+        const mid = (lo + hi) >> 1;
+        if (cumDistKm[mid] <= distKm) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+
+    const segStartKm = cumDistKm[lo];
+    const segEndKm = cumDistKm[lo + 1] ?? segStartKm;
+    const segLenKm = Math.max(1e-9, segEndKm - segStartKm);
+    const localT = Math.max(0, Math.min(1, (distKm - segStartKm) / segLenKm));
+
+    const p0 = coords[lo];
+    const p1 = coords[lo + 1] ?? p0;
+
+    let bearingDeg = 0;
+    if (haversineKm(p0, p1) > 1e-6) {
+        bearingDeg = computeBearingDeg(p0, p1);
+    } else {
+        for (let f = lo + 1; f < coords.length - 1; f++) {
+            if (haversineKm(coords[f], coords[f + 1]) > 1e-6) {
+                bearingDeg = computeBearingDeg(coords[f], coords[f + 1]);
+                break;
+            }
+        }
+    }
+
+    return {
+        lng: p0[0] + (p1[0] - p0[0]) * localT,
+        lat: p0[1] + (p1[1] - p0[1]) * localT,
+        bearingDeg,
+    };
+}
+
 function findNextCommercialStop(stops: TrainStop[], fromIndex: number): TrainStop {
     for (let idx = fromIndex; idx < stops.length; idx++) {
         if (!stops[idx].pass) {
@@ -214,6 +389,7 @@ function evaluateTrainAtTime(
     const lastArr = stops[stops.length - 1].arr;
     if (t < firstDep || t > lastArr) return null;
 
+    const track = getStitchedTrainTrack(train, spines, stationsMap);
     const totalTripSpan = Math.max(1, lastArr - firstDep);
     const tripProgressPct = Math.max(0, Math.min(100, ((t - firstDep) / totalTripSpan) * 100));
 
@@ -226,6 +402,7 @@ function evaluateTrainAtTime(
             const prev = stops[Math.max(0, i - 1)];
             const next = stops[Math.min(stops.length - 1, i + 1)];
             const nextComm = findNextCommercialStop(stops, Math.min(stops.length - 1, i + 1));
+            const headDistanceKm = track.stopCumKm[i] ?? 0;
 
             let bearingDeg = 0;
             if (i < stops.length - 1) {
@@ -256,6 +433,7 @@ function evaluateTrainAtTime(
                 nextCommercialStop: nextComm,
                 etaNextStopMin: Math.max(0, nextComm.arr - t),
                 effectiveSimMinutes: t,
+                headDistanceKm,
             };
         }
     }
@@ -287,6 +465,10 @@ function evaluateTrainAtTime(
 
             const polyline = getSegmentPolyline(train.category, fromStop.code, toStop.code, spines, stationsMap);
             const sample = samplePolylineAtFraction(polyline, easedP);
+            const startKm = track.stopCumKm[i] ?? 0;
+            const endKm = track.stopCumKm[i + 1] ?? startKm;
+            const headDistanceKm = startKm + easedP * (endKm - startKm);
+            const trackSample = sampleTrackAtDistanceKm(track, headDistanceKm);
             const avgSpeedKmh = sample.totalKm / (segDurationMin / 60);
             const maxCap = train.maxSpeedKmh || 100;
             const speedKmh = Math.round(Math.min(maxCap, Math.max(8, avgSpeedKmh * speedFactor)));
@@ -294,9 +476,9 @@ function evaluateTrainAtTime(
 
             return {
                 train,
-                lng: sample.lng,
-                lat: sample.lat,
-                bearingDeg: sample.bearingDeg,
+                lng: trackSample.lng,
+                lat: trackSample.lat,
+                bearingDeg: trackSample.bearingDeg,
                 speedKmh,
                 status: 'running',
                 currentStopCode: null,
@@ -308,6 +490,7 @@ function evaluateTrainAtTime(
                 nextCommercialStop: nextComm,
                 etaNextStopMin: Math.max(0, nextComm.arr - t),
                 effectiveSimMinutes: t,
+                headDistanceKm,
             };
         }
     }

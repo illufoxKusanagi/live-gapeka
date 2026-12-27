@@ -95,11 +95,202 @@ export type CarUnitKind =
     | 'wagon-ternak'
     | 'wagon-dinas';
 
+export type CarUnitAssetId =
+    | 'whoosh-head'
+    | 'whoosh-tail'
+    | 'whoosh-panto'
+    | 'whoosh-mid'
+    | 'loco-cc206'
+    | 'loco-cc201'
+    | 'ssng-k1'
+    | 'ssng-lux'
+    | 'ssng-m1'
+    | 'ssng-k3'
+    | 'ssng-p'
+    | 'lokal-k3'
+    | 'lokal-kp3'
+    | 'krl-head'
+    | 'krl-tail'
+    | 'krl-panto'
+    | 'krl-mid'
+    | 'krl-jogja-head'
+    | 'krl-jogja-tail'
+    | 'krl-jogja-panto'
+    | 'krl-jogja-mid'
+    | 'mrt-head'
+    | 'mrt-tail'
+    | 'mrt-mid'
+    | 'lrt-jb-head'
+    | 'lrt-jb-tail'
+    | 'lrt-jb-mid'
+    | 'lrt-jkt-head'
+    | 'lrt-jkt-tail'
+    | 'lrt-plg-head'
+    | 'lrt-plg-tail'
+    | 'lrt-plg-mid'
+    | 'ea203-head'
+    | 'ea203-tail'
+    | 'ea203-panto'
+    | 'ea203-mid'
+    | 'me204-head'
+    | 'me204-tail'
+    | 'me204-mid'
+    | 'wagon-container-red'
+    | 'wagon-container-blue'
+    | 'wagon-container-green'
+    | 'wagon-container-orange'
+    | 'wagon-container-white'
+    | 'wagon-tanker-bbm'
+    | 'wagon-cement-hopper'
+    | 'wagon-cement-silo'
+    | 'wagon-pupuk'
+    | 'wagon-ternak'
+    | 'wagon-parcel'
+    | 'wagon-dinas';
+
+export const ALL_CAR_UNIT_ASSET_IDS: readonly CarUnitAssetId[] = [
+    'whoosh-head',
+    'whoosh-tail',
+    'whoosh-panto',
+    'whoosh-mid',
+    'loco-cc206',
+    'loco-cc201',
+    'ssng-k1',
+    'ssng-lux',
+    'ssng-m1',
+    'ssng-k3',
+    'ssng-p',
+    'lokal-k3',
+    'lokal-kp3',
+    'krl-head',
+    'krl-tail',
+    'krl-panto',
+    'krl-mid',
+    'krl-jogja-head',
+    'krl-jogja-tail',
+    'krl-jogja-panto',
+    'krl-jogja-mid',
+    'mrt-head',
+    'mrt-tail',
+    'mrt-mid',
+    'lrt-jb-head',
+    'lrt-jb-tail',
+    'lrt-jb-mid',
+    'lrt-jkt-head',
+    'lrt-jkt-tail',
+    'lrt-plg-head',
+    'lrt-plg-tail',
+    'lrt-plg-mid',
+    'ea203-head',
+    'ea203-tail',
+    'ea203-panto',
+    'ea203-mid',
+    'me204-head',
+    'me204-tail',
+    'me204-mid',
+    'wagon-container-red',
+    'wagon-container-blue',
+    'wagon-container-green',
+    'wagon-container-orange',
+    'wagon-container-white',
+    'wagon-tanker-bbm',
+    'wagon-cement-hopper',
+    'wagon-cement-silo',
+    'wagon-pupuk',
+    'wagon-ternak',
+    'wagon-parcel',
+    'wagon-dinas',
+] as const;
+
+export interface UnitAssetSpec {
+    width: number;
+    length: number;
+    coupledLength: number;
+}
+
+function assetSpec(width: number, length: number): UnitAssetSpec {
+    return { width, length, coupledLength: length - 3 };
+}
+
+export const UNIT_ASSET_SPECS: Record<CarUnitAssetId, UnitAssetSpec> = {
+    'whoosh-head': assetSpec(40, 168),
+    'whoosh-tail': assetSpec(40, 168),
+    'whoosh-panto': assetSpec(40, 152),
+    'whoosh-mid': assetSpec(40, 152),
+    'loco-cc206': assetSpec(40, 124),
+    'loco-cc201': assetSpec(40, 122),
+    'ssng-k1': assetSpec(40, 144),
+    'ssng-lux': assetSpec(40, 144),
+    'ssng-m1': assetSpec(40, 144),
+    'ssng-k3': assetSpec(40, 144),
+    'ssng-p': assetSpec(40, 144),
+    'lokal-k3': assetSpec(40, 140),
+    'lokal-kp3': assetSpec(40, 140),
+    'krl-head': assetSpec(40, 144),
+    'krl-tail': assetSpec(40, 144),
+    'krl-panto': assetSpec(40, 144),
+    'krl-mid': assetSpec(40, 144),
+    'krl-jogja-head': assetSpec(40, 144),
+    'krl-jogja-tail': assetSpec(40, 144),
+    'krl-jogja-panto': assetSpec(40, 144),
+    'krl-jogja-mid': assetSpec(40, 144),
+    'mrt-head': assetSpec(40, 144),
+    'mrt-tail': assetSpec(40, 144),
+    'mrt-mid': assetSpec(40, 144),
+    'lrt-jb-head': assetSpec(38, 134),
+    'lrt-jb-tail': assetSpec(38, 134),
+    'lrt-jb-mid': assetSpec(38, 134),
+    'lrt-jkt-head': assetSpec(38, 128),
+    'lrt-jkt-tail': assetSpec(38, 128),
+    'lrt-plg-head': assetSpec(38, 128),
+    'lrt-plg-tail': assetSpec(38, 128),
+    'lrt-plg-mid': assetSpec(38, 128),
+    'ea203-head': assetSpec(40, 144),
+    'ea203-tail': assetSpec(40, 144),
+    'ea203-panto': assetSpec(40, 144),
+    'ea203-mid': assetSpec(40, 144),
+    'me204-head': assetSpec(40, 144),
+    'me204-tail': assetSpec(40, 144),
+    'me204-mid': assetSpec(40, 144),
+    'wagon-container-red': assetSpec(38, 116),
+    'wagon-container-blue': assetSpec(38, 116),
+    'wagon-container-green': assetSpec(38, 116),
+    'wagon-container-orange': assetSpec(38, 116),
+    'wagon-container-white': assetSpec(38, 116),
+    'wagon-tanker-bbm': assetSpec(38, 112),
+    'wagon-cement-hopper': assetSpec(38, 112),
+    'wagon-cement-silo': assetSpec(38, 112),
+    'wagon-pupuk': assetSpec(38, 112),
+    'wagon-ternak': assetSpec(38, 112),
+    'wagon-parcel': assetSpec(40, 138),
+    'wagon-dinas': assetSpec(40, 132),
+};
+
+const CONTAINER_ASSET_VARIANTS: readonly CarUnitAssetId[] = [
+    'wagon-container-red',
+    'wagon-container-blue',
+    'wagon-container-green',
+    'wagon-container-orange',
+    'wagon-container-white',
+];
+
 export interface ConsistUnit {
     kind: CarUnitKind;
     code: string;
     label: string;
     variant?: number;
+}
+
+export function getUnitAssetId(unit: ConsistUnit): CarUnitAssetId {
+    if (unit.kind === 'wagon-container') {
+        const idx = (((unit.variant ?? 0) % 5) + 5) % 5;
+        return CONTAINER_ASSET_VARIANTS[idx];
+    }
+    if (unit.kind === 'wagon-cement') {
+        const idx = (((unit.variant ?? 0) % 2) + 2) % 2;
+        return idx === 0 ? 'wagon-cement-hopper' : 'wagon-cement-silo';
+    }
+    return unit.kind;
 }
 
 export interface TrainConsistSpec {
