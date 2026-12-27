@@ -60,7 +60,12 @@ export function TimeController({
                         Simulasi
                     </Button>
                 </PopoverTrigger>
-                <PopoverContent align="start" side="top" className="w-72 space-y-4 p-4">
+                <PopoverContent
+                    align="start"
+                    side="top"
+                    collisionPadding={12}
+                    className="w-72 max-w-[calc(100vw-1.5rem)] space-y-4 p-4"
+                >
                     <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="text-muted-foreground">{dateLabel}</span>
                         <span className="font-mono font-medium tabular-nums text-foreground">{timeStr} WIB</span>
