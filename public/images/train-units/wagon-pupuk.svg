@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="38" height="112" viewBox="0 0 38 112">
+  <defs>
+    <linearGradient id="pearl" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8b9bb0"/>
+      <stop offset="12%" stop-color="#cbd5e1"/>
+      <stop offset="30%" stop-color="#f1f5f9"/>
+      <stop offset="50%" stop-color="#ffffff"/>
+      <stop offset="70%" stop-color="#f1f5f9"/>
+      <stop offset="88%" stop-color="#cbd5e1"/>
+      <stop offset="100%" stop-color="#8b9bb0"/>
+    </linearGradient>
+  </defs>
+  <g>
+    <rect x="16.6" y="2" width="4.8" height="2.6" rx="0.5" fill="#1e293b" stroke="#0f172a" stroke-width="0.6"/>
+    <path d="M 17.3 2.2 L 20.7 2.2 L 20.3 0.8 L 17.7 0.8 Z" fill="#334155" stroke="#0f172a" stroke-width="0.6"/>
+  </g>
+  <g>
+    <rect x="16.6" y="107.6" width="4.8" height="2.6" rx="0.5" fill="#1e293b" stroke="#0f172a" stroke-width="0.6"/>
+    <path d="M 17.3 110 L 20.7 110 L 20.3 111.4 L 17.7 111.4 Z" fill="#334155" stroke="#0f172a" stroke-width="0.6"/>
+  </g>
+  <rect x="5.5" y="4" width="27" height="104" rx="1.2" fill="#1e293b" stroke="#0f172a" stroke-width="0.95"/>
+  <rect x="5" y="7" width="28" height="98" rx="1" fill="url(#pearl)" stroke="#0f172a" stroke-width="0.95"/>
+  <g>
+    <rect x="5.45" y="7.6" width="2.2" height="96.8" rx="0.4" fill="#15803d"/>
+    <rect x="30.35" y="7.6" width="2.2" height="96.8" rx="0.4" fill="#15803d"/>
+  </g>
+  <line x1="7.5" y1="15.91" x2="30.5" y2="15.91" stroke="#64748b" stroke-width="0.55"/>
+  <line x1="7.5" y1="24.82" x2="30.5" y2="24.82" stroke="#64748b" stroke-width="0.55"/>
+  <line x1="7.5" y1="33.73" x2="30.5" y2="33.73" stroke="#64748b" stroke-width="0.55"/>
+  <line x1="7.5" y1="42.64" x2="30.5" y2="42.64" stroke="#64748b" stroke-width="0.55"/>
+  <line x1="7.5" y1="51.55" x2="30.5" y2="51.55" stroke="#64748b" stroke-width="0.55"/>
+  <line x1="7.5" y1="60.45" x2="30.5" y2="60.45" stroke="#64748b" stroke-width="0.55"/>
+  <line x1="7.5" y1="69.36" x2="30.5" y2="69.36" stroke="#64748b" stroke-width="0.55"/>
+  <line x1="7.5" y1="78.27" x2="30.5" y2="78.27" stroke="#64748b" stroke-width="0.55"/>
+  <line x1="7.5" y1="87.18" x2="30.5" y2="87.18" stroke="#64748b" stroke-width="0.55"/>
+  <line x1="7.5" y1="96.09" x2="30.5" y2="96.09" stroke="#64748b" stroke-width="0.55"/>
+  <line x1="19" y1="7.5" x2="19" y2="104.5" stroke="#475569" stroke-width="0.85"/>
+  <line x1="19.6" y1="7.5" x2="19.6" y2="104.5" stroke="#ffffff" stroke-width="0.5" stroke-opacity="0.7"/>
+  <rect x="5" y="49" width="1.2" height="14" fill="#0f172a"/>
+  <rect x="31.8" y="49" width="1.2" height="14" fill="#0f172a"/>
+  <rect x="5" y="7" width="28" height="98" rx="1" fill="none" stroke="#0f172a" stroke-width="0.95"/>
+</svg>

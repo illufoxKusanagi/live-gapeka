@@ -3,37 +3,30 @@ import { Head, usePage } from '@inertiajs/react';
 import type { FeatureCollection } from 'geojson';
 import { TrainFront } from 'lucide-react';
 import { type FlyToTarget, RailMap, type SelectedRouteData } from '@/components/map/RailMap';
-import { FirebaseAuthProvider, useFirebaseAuth } from '@/components/radar/FirebaseAuthContext';
 import { RadarHud } from '@/components/radar/RadarHud';
 import { SearchCommandDialog } from '@/components/radar/SearchCommandDialog';
-import { ShareGpsDialog } from '@/components/radar/ShareGpsDialog';
-import { SpottingReportDialog } from '@/components/radar/SpottingReportDialog';
 import { StationBoard } from '@/components/radar/StationBoard';
 import { type SimulationSpeed, TimeController } from '@/components/radar/TimeController';
 import { TrainInspector } from '@/components/radar/TrainInspector';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { loadFullGapekaDataset } from '@/lib/data-loader';
-import { subscribeLiveGpsSessions, subscribeSpottingReports } from '@/lib/firestore-radar';
+import { CATEGORY_META, CATEGORY_ORDER, REGION_PRESETS } from '@/lib/gapeka-utils';
 import { computeActiveTrains, getTrainFullRouteCoords, getWibMinutesNow } from '@/lib/simulation/engine';
-import { CATEGORY_META, CATEGORY_ORDER, REGION_PRESETS } from '@/lib/utils';
 import type {
     ActiveTrainState,
     BasemapStyle,
-    LiveGPSSession,
     RadarPageProps,
     RailOverlayLayer,
     RailSpinesMap,
-    RealtimeSyncStatus,
     RegionKey,
-    SpottingReport,
     Station,
     TrainCategory,
     TrainSchedule,
 } from '@/types/gapeka';
 
-function RadarIndexContent() {
+export default function RadarIndex() {
     const pageProps = usePage<RadarPageProps>().props;
     const { meta, focusTrainId, focusStationCode } = pageProps;
-    const { user, authReady } = useFirebaseAuth();
 
     // Static dataset state
     const [loadingData, setLoadingData] = useState(true);
@@ -43,11 +36,6 @@ function RadarIndexContent() {
     const [railNetwork, setRailNetwork] = useState<FeatureCollection | null>(null);
     const [trains, setTrains] = useState<TrainSchedule[]>([]);
     const [trainsById, setTrainsById] = useState<Map<string, TrainSchedule>>(() => new Map());
-
-    // Live crowdsourcing state (auth-gated)
-    const [liveGpsSessions, setLiveGpsSessions] = useState<LiveGPSSession[]>([]);
-    const [spottingReports, setSpottingReports] = useState<SpottingReport[]>([]);
-    const [realtimeStatus, setRealtimeStatus] = useState<RealtimeSyncStatus>('standby');
 
     // Simulation clock state
     const [simMinutes, setSimMinutes] = useState<number>(() => getWibMinutesNow());
@@ -64,29 +52,17 @@ function RadarIndexContent() {
     const [flyToTarget, setFlyToTarget] = useState<FlyToTarget | null>(null);
     const [followTrain, setFollowTrain] = useState(false);
 
-    // Selection & dialogs
+    // Selection & command search dialog
     const [selectedTrainId, setSelectedTrainId] = useState<string | null>(null);
     const [selectedStationCode, setSelectedStationCode] = useState<string | null>(null);
     const [searchOpen, setSearchOpen] = useState(false);
-    const [shareGpsOpen, setShareGpsOpen] = useState(false);
-    const [shareGpsTrain, setShareGpsTrain] = useState<TrainSchedule | null>(null);
-    const [spottingOpen, setSpottingOpen] = useState(false);
-    const [spottingTrain, setSpottingTrain] = useState<TrainSchedule | null>(null);
-    const [spottingStation, setSpottingStation] = useState<Station | null>(null);
 
     const appliedFocusRef = useRef(false);
 
-    // Sync document theme class
+    // Sync document .dark class
     useEffect(() => {
         if (typeof document === 'undefined') return;
-        const root = document.documentElement;
-        if (isDarkUi) {
-            root.classList.remove('light');
-            root.classList.add('dark');
-        } else {
-            root.classList.remove('dark');
-            root.classList.add('light');
-        }
+        document.documentElement.classList.toggle('dark', isDarkUi);
     }, [isDarkUi]);
 
     // Load GAPEKA JSON dataset
@@ -148,57 +124,6 @@ function RadarIndexContent() {
         }
     }, [loadingData, focusTrainId, focusStationCode, trainsById, stationsMap]);
 
-    // Auth-gated live crowdsourcing listeners
-    useEffect(() => {
-        if (!authReady || !user) {
-            setLiveGpsSessions([]);
-            setSpottingReports([]);
-            setRealtimeStatus('standby');
-            return;
-        }
-
-        setRealtimeStatus('connecting');
-
-        const unsubGps = subscribeLiveGpsSessions(
-            (sessions) => {
-                setLiveGpsSessions(sessions);
-                setRealtimeStatus('live');
-            },
-            () => {
-                setRealtimeStatus('standby');
-            },
-        );
-
-        const unsubSpotting = subscribeSpottingReports(
-            { max: 50 },
-            (reports) => {
-                setSpottingReports(reports);
-                setRealtimeStatus('live');
-            },
-            () => {
-                setRealtimeStatus('standby');
-            },
-        );
-
-        return () => {
-            unsubGps();
-            unsubSpotting();
-        };
-    }, [authReady, user]);
-
-    // Periodic cleanup for locally expired Live GPS sessions
-    useEffect(() => {
-        if (liveGpsSessions.length === 0) return;
-        const timer = window.setInterval(() => {
-            const nowMs = Date.now();
-            setLiveGpsSessions((prev) => {
-                const next = prev.filter((s) => new Date(s.expires_at).getTime() > nowMs);
-                return next.length === prev.length ? prev : next;
-            });
-        }, 15000);
-        return () => window.clearInterval(timer);
-    }, [liveGpsSessions.length]);
-
     // Keyboard shortcut Cmd/Ctrl + K or '/'
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -241,22 +166,10 @@ function RadarIndexContent() {
         return () => window.cancelAnimationFrame(rafId);
     }, [isPlaying, isLiveMode, speed]);
 
-    // Map active Live GPS sessions by train_id
-    const liveGpsByTrainId = useMemo(() => {
-        const map = new Map<string, LiveGPSSession>();
-        const nowMs = Date.now();
-        for (const s of liveGpsSessions) {
-            if (new Date(s.expires_at).getTime() > nowMs) {
-                map.set(s.train_id, s);
-            }
-        }
-        return map;
-    }, [liveGpsSessions]);
-
     // Unfiltered active trains for category counters + lookup
     const allActiveTrains = useMemo(
-        () => computeActiveTrains(trains, spines, stationsMap, liveGpsByTrainId, simMinutes),
-        [trains, spines, stationsMap, liveGpsByTrainId, simMinutes],
+        () => computeActiveTrains(trains, spines, stationsMap, simMinutes),
+        [trains, spines, stationsMap, simMinutes],
     );
 
     const categoryCounts = useMemo(() => {
@@ -320,11 +233,17 @@ function RadarIndexContent() {
             return;
         }
         setSelectedCategories((prev) => {
+            if (prev.size === 0) {
+                return new Set(CATEGORY_ORDER.filter((c) => c !== cat));
+            }
             const next = new Set(prev);
             if (next.has(cat)) {
                 next.delete(cat);
             } else {
                 next.add(cat);
+            }
+            if (next.size === 0 || next.size === CATEGORY_ORDER.length) {
+                return new Set();
             }
             return next;
         });
@@ -401,52 +320,23 @@ function RadarIndexContent() {
         }
     }, []);
 
-    const handleToggleTheme = useCallback(() => {
-        setIsDarkUi((prev) => {
-            const next = !prev;
-            setBasemap((curr) => (curr === 'satellite' ? 'satellite' : next ? 'dark' : 'light'));
-            return next;
-        });
+    const handleUiThemeChange = useCallback((theme: 'dark' | 'light') => {
+        const nextDark = theme === 'dark';
+        setIsDarkUi(nextDark);
+        setBasemap((curr) => (curr === 'satellite' ? 'satellite' : nextDark ? 'dark' : 'light'));
     }, []);
 
     return (
-        <div className="relative h-dvh w-screen overflow-hidden bg-background text-foreground">
+        <TooltipProvider>
             <Head title="Radar Kereta Api Indonesia — Live GAPEKA 2026" />
 
-            <a
-                href="#radar-main"
-                className="visually-hidden rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground focus:top-3 focus:left-3 focus:z-50"
-            >
-                Lewati ke peta radar
-            </a>
-
-            <RadarHud
-                activeTrainCount={allActiveTrains.length}
-                liveGpsCount={liveGpsByTrainId.size}
-                realtimeStatus={realtimeStatus}
-                selectedCategories={selectedCategories}
-                categoryCounts={categoryCounts}
-                basemap={basemap}
-                railOverlay={railOverlay}
-                region={region}
-                isDarkUi={isDarkUi}
-                onToggleCategory={handleToggleCategory}
-                onBasemapChange={handleBasemapChange}
-                onRailOverlayChange={setRailOverlay}
-                onRegionChange={handleRegionChange}
-                onToggleUiTheme={handleToggleTheme}
-                onOpenSearch={() => setSearchOpen(true)}
-                onOpenShareGps={() => {
-                    setShareGpsTrain(selectedTrain);
-                    setShareGpsOpen(true);
-                }}
-            />
-
-            <main id="radar-main" className="relative h-full w-full">
+            <main className="relative h-dvh w-screen overflow-hidden bg-background text-foreground">
                 <RailMap
                     basemap={basemap}
                     railOverlay={railOverlay}
                     stations={stations}
+                    stationsMap={stationsMap}
+                    spines={spines}
                     railNetwork={railNetwork}
                     activeTrains={filteredActiveTrains}
                     selectedTrainId={selectedTrainId}
@@ -454,6 +344,7 @@ function RadarIndexContent() {
                     selectedRoute={selectedRoute}
                     followTrain={followTrain}
                     flyToTarget={flyToTarget}
+                    hasRightPanelOpen={Boolean(selectedTrain || selectedStation)}
                     onSelectTrain={handleSelectTrain}
                     onSelectStation={handleSelectStation}
                 />
@@ -462,142 +353,107 @@ function RadarIndexContent() {
                     <div
                         role="status"
                         aria-live="polite"
-                        className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-background/60 backdrop-blur-xs"
+                        className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center"
                     >
-                        <div className="flex items-center gap-3 rounded-xl border border-border bg-card/95 px-5 py-3.5 shadow-2xl">
-                            <TrainFront className="size-5 text-primary animate-radar-pulse" aria-hidden="true" />
+                        <div className="flex items-center gap-3 rounded-lg border bg-background/95 px-4 py-2.5 shadow-sm">
+                            <TrainFront className="size-4 text-muted-foreground" aria-hidden="true" />
                             <div>
-                                <div className="text-sm font-semibold">Memuat Jaringan &amp; Jadwal GAPEKA 2026</div>
+                                <div className="text-sm font-medium">Memuat Data GAPEKA 2026</div>
                                 <div className="text-xs text-muted-foreground">
                                     {meta?.counts
                                         ? `${meta.counts.stations.toLocaleString('id-ID')} stasiun • ${meta.counts.trains.toLocaleString('id-ID')} perjalanan`
-                                        : 'Menginisialisasi data rel Jawa & Sumatra...'}
+                                        : 'Menginisialisasi jaringan rel Jawa & Sumatra...'}
                                 </div>
                             </div>
                         </div>
                     </div>
                 )}
-            </main>
 
-            <TimeController
-                simMinutes={simMinutes}
-                isLiveMode={isLiveMode}
-                isPlaying={isPlaying}
-                speed={speed}
-                onTogglePlay={() => setIsPlaying((p) => !p)}
-                onSpeedChange={handleSpeedChange}
-                onScrubMinutes={handleScrubMinutes}
-                onResetLive={handleResetLive}
-            />
+                <RadarHud
+                    activeTrainCount={allActiveTrains.length}
+                    selectedCategories={selectedCategories}
+                    categoryCounts={categoryCounts}
+                    basemap={basemap}
+                    railOverlay={railOverlay}
+                    region={region}
+                    isDarkUi={isDarkUi}
+                    hasRightPanelOpen={Boolean(selectedTrain || selectedStation)}
+                    onToggleCategory={handleToggleCategory}
+                    onBasemapChange={handleBasemapChange}
+                    onRailOverlayChange={setRailOverlay}
+                    onRegionChange={handleRegionChange}
+                    onUiThemeChange={handleUiThemeChange}
+                    onOpenSearch={() => setSearchOpen(true)}
+                />
 
-            <TrainInspector
-                open={Boolean(selectedTrain)}
-                train={selectedTrain}
-                activeState={selectedTrainActiveState}
-                stationsMap={stationsMap}
-                spottingReports={spottingReports}
-                followTrain={followTrain}
-                simMinutes={simMinutes}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setSelectedTrainId(null);
-                        setFollowTrain(false);
-                    }
-                }}
-                onToggleFollow={() => setFollowTrain((f) => !f)}
-                onSelectStation={handleSelectStation}
-                onOpenShareGps={(tr) => {
-                    setShareGpsTrain(tr);
-                    setShareGpsOpen(true);
-                }}
-                onOpenSpotting={(tr) => {
-                    setSpottingTrain(tr);
-                    setSpottingStation(null);
-                    setSpottingOpen(true);
-                }}
-            />
+                <TimeController
+                    simMinutes={simMinutes}
+                    isLiveMode={isLiveMode}
+                    isPlaying={isPlaying}
+                    speed={speed}
+                    onTogglePlay={() => setIsPlaying((p) => !p)}
+                    onSpeedChange={handleSpeedChange}
+                    onScrubMinutes={handleScrubMinutes}
+                    onResetLive={handleResetLive}
+                />
 
-            <StationBoard
-                open={Boolean(selectedStation)}
-                station={selectedStation}
-                trains={trains}
-                simMinutes={simMinutes}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setSelectedStationCode(null);
-                    }
-                }}
-                onSelectTrain={handleSelectTrain}
-                onOpenSpottingForStation={(st) => {
-                    setSpottingStation(st);
-                    setSpottingTrain(null);
-                    setSpottingOpen(true);
-                }}
-            />
-
-            <SearchCommandDialog
-                open={searchOpen}
-                stations={stations}
-                trains={trains}
-                activeTrainsById={activeTrainsById}
-                onOpenChange={setSearchOpen}
-                onSelectStation={(st) => handleSelectStation(st.code)}
-                onSelectTrain={(tr) => {
-                    setSelectedTrainId(tr.id);
-                    setSelectedStationCode(null);
-                    const act = activeTrainsById.get(tr.id);
-                    if (act) {
-                        setFollowTrain(true);
-                        setFlyToTarget({ center: [act.lng, act.lat], zoom: 10.5, key: Date.now() });
-                    } else {
-                        const originSt = stationsMap.get(tr.origin);
-                        if (originSt) {
-                            setFlyToTarget({
-                                center: [originSt.lng, originSt.lat],
-                                zoom: 10.2,
-                                key: Date.now(),
-                            });
+                <TrainInspector
+                    open={Boolean(selectedTrain)}
+                    train={selectedTrain}
+                    activeState={selectedTrainActiveState}
+                    stationsMap={stationsMap}
+                    followTrain={followTrain}
+                    simMinutes={simMinutes}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setSelectedTrainId(null);
+                            setFollowTrain(false);
                         }
-                    }
-                }}
-            />
+                    }}
+                    onToggleFollow={() => setFollowTrain((f) => !f)}
+                    onSelectStation={handleSelectStation}
+                />
 
-            <ShareGpsDialog
-                open={shareGpsOpen}
-                initialTrain={shareGpsTrain ?? selectedTrain}
-                trains={trains}
-                activeTrainsById={activeTrainsById}
-                onOpenChange={setShareGpsOpen}
-                onSessionUpdated={(session) => {
-                    setLiveGpsSessions((prev) => {
-                        const filtered = prev.filter((s) => s.session_token !== session.session_token);
-                        return [session, ...filtered];
-                    });
-                }}
-                onSessionStopped={(token) => {
-                    setLiveGpsSessions((prev) => prev.filter((s) => s.session_token !== token));
-                }}
-            />
+                <StationBoard
+                    open={Boolean(selectedStation)}
+                    station={selectedStation}
+                    trains={trains}
+                    simMinutes={simMinutes}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setSelectedStationCode(null);
+                        }
+                    }}
+                    onSelectTrain={handleSelectTrain}
+                />
 
-            <SpottingReportDialog
-                open={spottingOpen}
-                initialTrain={spottingTrain}
-                initialStation={spottingStation}
-                trains={trains}
-                stations={stations}
-                onOpenChange={setSpottingOpen}
-                onReported={(report) => {
-                    setSpottingReports((prev) => [report, ...prev.filter((r) => r.id !== report.id)].slice(0, 100));
-                }}
-            />
-        </div>
-    );
-}
-
-export default function RadarIndex() {
-    return (
-        <FirebaseAuthProvider>
-            <RadarIndexContent />
-        </FirebaseAuthProvider>
+                <SearchCommandDialog
+                    open={searchOpen}
+                    stations={stations}
+                    trains={trains}
+                    activeTrainsById={activeTrainsById}
+                    onOpenChange={setSearchOpen}
+                    onSelectStation={(st) => handleSelectStation(st.code)}
+                    onSelectTrain={(tr) => {
+                        setSelectedTrainId(tr.id);
+                        setSelectedStationCode(null);
+                        const act = activeTrainsById.get(tr.id);
+                        if (act) {
+                            setFollowTrain(true);
+                            setFlyToTarget({ center: [act.lng, act.lat], zoom: 10.5, key: Date.now() });
+                        } else {
+                            const originSt = stationsMap.get(tr.origin);
+                            if (originSt) {
+                                setFlyToTarget({
+                                    center: [originSt.lng, originSt.lat],
+                                    zoom: 10.2,
+                                    key: Date.now(),
+                                });
+                            }
+                        }
+                    }}
+                />
+            </main>
+        </TooltipProvider>
     );
 }

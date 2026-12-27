@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="38" height="112" viewBox="0 0 38 112">
+  <defs>
+    <radialGradient id="siloCone" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="45%" stop-color="#cbd5e1"/>
+      <stop offset="80%" stop-color="#64748b"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </radialGradient>
+  </defs>
+  <g>
+    <rect x="16.6" y="2" width="4.8" height="2.6" rx="0.5" fill="#1e293b" stroke="#0f172a" stroke-width="0.6"/>
+    <path d="M 17.3 2.2 L 20.7 2.2 L 20.3 0.8 L 17.7 0.8 Z" fill="#334155" stroke="#0f172a" stroke-width="0.6"/>
+  </g>
+  <g>
+    <rect x="16.6" y="107.6" width="4.8" height="2.6" rx="0.5" fill="#1e293b" stroke="#0f172a" stroke-width="0.6"/>
+    <path d="M 17.3 110 L 20.7 110 L 20.3 111.4 L 17.7 111.4 Z" fill="#334155" stroke="#0f172a" stroke-width="0.6"/>
+  </g>
+  <rect x="4.5" y="4" width="29" height="104" rx="1.2" fill="#1e293b" stroke="#0f172a" stroke-width="0.95"/>
+  <rect x="5.2" y="4.8" width="1.6" height="102.4" fill="#334155"/>
+  <rect x="31.2" y="4.8" width="1.6" height="102.4" fill="#334155"/>
+  <g>
+    <rect x="7.2" y="5.2" width="23.6" height="4.2" rx="0.7" fill="#0f172a" stroke="#334155" stroke-width="0.5"/>
+    <line x1="8.3" y1="5.9" x2="8.3" y2="8.7" stroke="#475569" stroke-width="0.45"/>
+    <line x1="10.3" y1="5.9" x2="10.3" y2="8.7" stroke="#475569" stroke-width="0.45"/>
+    <line x1="12.3" y1="5.9" x2="12.3" y2="8.7" stroke="#475569" stroke-width="0.45"/>
+    <line x1="14.3" y1="5.9" x2="14.3" y2="8.7" stroke="#475569" stroke-width="0.45"/>
+    <line x1="16.3" y1="5.9" x2="16.3" y2="8.7" stroke="#475569" stroke-width="0.45"/>
+    <line x1="18.3" y1="5.9" x2="18.3" y2="8.7" stroke="#475569" stroke-width="0.45"/>
+    <line x1="20.3" y1="5.9" x2="20.3" y2="8.7" stroke="#475569" stroke-width="0.45"/>
+    <line x1="22.3" y1="5.9" x2="22.3" y2="8.7" stroke="#475569" stroke-width="0.45"/>
+    <line x1="24.3" y1="5.9" x2="24.3" y2="8.7" stroke="#475569" stroke-width="0.45"/>
+    <line x1="26.3" y1="5.9" x2="26.3" y2="8.7" stroke="#475569" stroke-width="0.45"/>
+    <line x1="28.3" y1="5.9" x2="28.3" y2="8.7" stroke="#475569" stroke-width="0.45"/>
+  </g>
+  <g>
+    <rect x="7.2" y="102.6" width="23.6" height="4.2" rx="0.7" fill="#0f172a" stroke="#334155" stroke-width="0.5"/>
+    <line x1="8.3" y1="103.3" x2="8.3" y2="106.1" stroke="#475569" stroke-width="0.45"/>
+    <line x1="10.3" y1="103.3" x2="10.3" y2="106.1" stroke="#475569" stroke-width="0.45"/>
+    <line x1="12.3" y1="103.3" x2="12.3" y2="106.1" stroke="#475569" stroke-width="0.45"/>
+    <line x1="14.3" y1="103.3" x2="14.3" y2="106.1" stroke="#475569" stroke-width="0.45"/>
+    <line x1="16.3" y1="103.3" x2="16.3" y2="106.1" stroke="#475569" stroke-width="0.45"/>
+    <line x1="18.3" y1="103.3" x2="18.3" y2="106.1" stroke="#475569" stroke-width="0.45"/>
+    <line x1="20.3" y1="103.3" x2="20.3" y2="106.1" stroke="#475569" stroke-width="0.45"/>
+    <line x1="22.3" y1="103.3" x2="22.3" y2="106.1" stroke="#475569" stroke-width="0.45"/>
+    <line x1="24.3" y1="103.3" x2="24.3" y2="106.1" stroke="#475569" stroke-width="0.45"/>
+    <line x1="26.3" y1="103.3" x2="26.3" y2="106.1" stroke="#475569" stroke-width="0.45"/>
+    <line x1="28.3" y1="103.3" x2="28.3" y2="106.1" stroke="#475569" stroke-width="0.45"/>
+  </g>
+  <rect x="7" y="10" width="24" height="92" rx="1.2" fill="#475569" stroke="#0f172a" stroke-width="0.85"/>
+  <rect x="8.2" y="11.2" width="21.6" height="89.6" rx="0.8" fill="#64748b"/>
+  <rect x="17.5" y="14" width="3" height="84" fill="#cbd5e1" stroke="#334155" stroke-width="0.5"/>
+  <circle cx="19" cy="26" r="10.2" fill="url(#siloCone)" stroke="#0f172a" stroke-width="0.85"/>
+  <circle cx="19" cy="26" r="7.2" fill="none" stroke="#94a3b8" stroke-width="0.45"/>
+  <circle cx="19" cy="26" r="3.4" fill="#475569" stroke="#0f172a" stroke-width="0.55"/>
+  <circle cx="19" cy="26" r="1.4" fill="#e2e8f0"/>
+  <circle cx="19" cy="56" r="10.2" fill="url(#siloCone)" stroke="#0f172a" stroke-width="0.85"/>
+  <circle cx="19" cy="56" r="7.2" fill="none" stroke="#94a3b8" stroke-width="0.45"/>
+  <circle cx="19" cy="56" r="3.4" fill="#475569" stroke="#0f172a" stroke-width="0.55"/>
+  <circle cx="19" cy="56" r="1.4" fill="#e2e8f0"/>
+  <circle cx="19" cy="86" r="10.2" fill="url(#siloCone)" stroke="#0f172a" stroke-width="0.85"/>
+  <circle cx="19" cy="86" r="7.2" fill="none" stroke="#94a3b8" stroke-width="0.45"/>
+  <circle cx="19" cy="86" r="3.4" fill="#475569" stroke="#0f172a" stroke-width="0.55"/>
+  <circle cx="19" cy="86" r="1.4" fill="#e2e8f0"/>
+</svg>
